@@ -26,6 +26,8 @@ import {
   type AskAnswer, type AskAreaId, type AskMatchResult, type AskQuestionInfo, type AskScreen, type AskWindow, type ExplainText, type TimeAccuracy,
 } from '../lib/jyotishApi';
 import { useJyotishLang, useJyotishUi } from '../hooks/useJyotishUi';
+import { useProfiles } from '../hooks/useSelfProfile';
+import { pairMatch, type PairKind, type PairMatch } from '../lib/jyotishApi';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -243,6 +245,7 @@ function AnswerView({ profileId, q, title, lang }: { profileId: string; q: AskQu
           {a.question.partner && say('ask.partner') && (
             <p className="text-xs text-white/65 rounded-2xl bg-white/[0.03] border border-white/10 p-3">{say('ask.partner')!.simple}</p>
           )}
+          {a.question.partner && <PartnerMatch profileId={profileId} kind={a.question.area === 'business' ? 'business' : 'emotional'} marriage={a.question.area === 'love' || a.question.area === 'marriage'} lang={lang} />}
           {a.question.screen && (
             <button type="button" onClick={() => navigate(askScreenPath(a.question.screen!, profileId))} className="min-h-11 rounded-2xl bg-gradient-to-r from-neon-purple/25 to-neon-blue/20 border border-white/10 text-sm font-bold">
               {ui(`ui.ask.open.${a.question.screen}`, SCREEN_LABEL[a.question.screen])}
@@ -394,6 +397,74 @@ function TypedQuestion({ texts, lang, title, questions, onOpen, onArea }: {
             </div>
           )}
         </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Jan 2027: for questions about you and a partner, pick the partner from your
+ * saved profiles and see how the two charts fit, right here. Both profiles are
+ * your own saved ones (saved with that person's permission); nothing is stored.
+ */
+function PartnerMatch({ profileId, kind, marriage, lang }: { profileId: string; kind: PairKind; marriage: boolean; lang: string }) {
+  const navigate = useNavigate();
+  const { t: ui } = useJyotishUi();
+  const { profiles, ready } = useProfiles();
+  const others = profiles.filter((p) => p.id !== profileId);
+  const [other, setOther] = useState('');
+  const [m, setM] = useState<{ name: string; match: PairMatch; texts: Record<string, ExplainText> } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const run = async (id: string) => {
+    setOther(id);
+    setM(null);
+    setError('');
+    if (!id) return;
+    setBusy(true);
+    try {
+      const r = await pairMatch(profileId, id, kind);
+      const texts = await getTexts(r.match.keys, lang).catch(() => ({}));
+      setM({ name: r.b.name, match: r.match, texts });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally { setBusy(false); }
+  };
+
+  if (!ready) return null;
+  const say = (k: string) => m?.texts[k];
+  const cls = m ? ({ high: 'text-emerald-200', good: 'text-sky-200', low: 'text-amber-200' } as const)[m.match.level] : '';
+  return (
+    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="Your partner">
+      <h3 className="text-sm font-bold flex items-center gap-1.5"><HeartHandshake className="w-4 h-4 text-pink-300" aria-hidden />{ui('ui.ask.partner_pick', 'Compare with your partner')}</h3>
+      {others.length === 0 ? (
+        <p className="text-xs text-white/60">{ui('ui.ask.partner_none', 'Add your partner\'s birth details on the Jyotish home (with their permission), then pick them here.')}</p>
+      ) : (
+        <select value={other} onChange={(e) => void run(e.target.value)} aria-label="Partner" className="min-h-11 rounded-xl bg-white/[0.06] border border-white/10 px-3 text-sm">
+          <option value="">{ui('ui.ask.partner_choose', 'Pick your partner')}</option>
+          {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
+      {busy && <p className="text-xs text-white/50">{ui('ui.ask.reading', 'Reading your chart…')}</p>}
+      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {m && (
+        <div className="flex flex-col gap-1.5">
+          <p className={`text-xl font-extrabold ${cls}`}>{m.match.score}<span className="text-xs text-white/50">/100</span> <span className="text-sm">{say(`pair.level.${m.match.level}`)?.title}</span></p>
+          {say(`pair.level.${m.match.level}`) && <p className="text-xs text-white/70">{say(`pair.level.${m.match.level}`)!.simple}</p>}
+          {m.match.factors.map((f) => (
+            <div key={f.id} className="flex items-center gap-2 text-[11px]">
+              <span className="flex-1 text-white/75">{say(f.key)?.title ?? f.id}</span>
+              <span className="w-20 h-1.5 rounded-full bg-white/10 overflow-hidden"><span className="block h-full bg-neon-blue/70" style={{ width: `${Math.round(f.share * 100)}%` }} /></span>
+            </div>
+          ))}
+          {say('pair.note') && <p className="text-[11px] text-amber-100/80">{say('pair.note')!.simple}</p>}
+        </div>
+      )}
+      {marriage && (
+        <button type="button" onClick={() => navigate('/jyotish/match')} className="min-h-10 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-bold">
+          {ui('ui.ask.full_match', 'Full marriage match (Guna Milan, Manglik)')}
+        </button>
       )}
     </section>
   );

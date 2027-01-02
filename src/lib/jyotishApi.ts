@@ -499,6 +499,10 @@ export function getPanchangPlace(): PanchangPlace {
   } catch { /* storage blocked */ }
   return DEFAULT_PANCHANG_PLACE;
 }
+/** True once the user (or their location) has chosen a Panchang place on this device. */
+export function hasSavedPanchangPlace(): boolean {
+  try { return !!localStorage.getItem(PLACE_KEY); } catch { return false; }
+}
 export function setPanchangPlace(p: PanchangPlace): void {
   try { localStorage.setItem(PLACE_KEY, JSON.stringify(p)); } catch { /* storage blocked */ }
 }

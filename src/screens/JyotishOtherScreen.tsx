@@ -24,6 +24,7 @@ import {
   RASHI_NAMES,
   type BirthProfile, type ExplainText, type GrahaId, type KpTransitChange, type HouseFacing, type KpHorary, type NumerologyReport, type TarotDraw, type VastuDirection, type VastuGuide,
 } from '../lib/jyotishApi';
+import { useProfiles } from '../hooks/useSelfProfile';
 import { useJyotishUi } from '../hooks/useJyotishUi';
 
 type Tab = 'numerology' | 'tarot' | 'vastu' | 'pakshi' | 'horary';
@@ -64,7 +65,6 @@ export default function JyotishOtherScreen() {
         </div>
       </header>
       <div className="p-4 flex flex-col gap-4">
-        <PalmEntry />
         {tab === 'numerology' && <NumerologyTab />}
         {tab === 'tarot' && <TarotTab />}
         {tab === 'vastu' && <VastuTab />}
@@ -77,24 +77,6 @@ export default function JyotishOtherScreen() {
         )}
       </div>
     </div>
-  );
-}
-
-/** Palmistry (Jan 2027): a way in to your own palm reading. */
-function PalmEntry() {
-  const navigate = useNavigate();
-  const { t: ui } = useJyotishUi();
-  const [selfId, setSelfId] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    listProfiles().then((x) => setSelfId(x.profiles.find((p) => p.relation === 'self')?.id ?? null)).catch(() => setSelfId(null));
-  }, []);
-  if (selfId === undefined) return null;
-  return (
-    <button type="button" onClick={() => navigate(selfId ? `/jyotish/kundli/${selfId}/palm` : '/jyotish')}
-      className="min-h-14 rounded-2xl bg-gradient-to-br from-pink-500/15 to-neon-purple/10 border border-white/10 p-3 text-left">
-      <span className="block text-sm font-bold">{ui('ui.other.palm', 'Palm reading')}</span>
-      <span className="block text-[11px] text-white/55">{selfId ? ui('ui.other.palm_line', 'Your hand, measured on your phone. The photo never leaves it.') : ui('ui.other.palm_need_self', 'Add your own birth profile first, then read your palm.')}</span>
-    </button>
   );
 }
 
@@ -323,6 +305,19 @@ function PakshiTab() {
 }
 
 /** Round 27: KP horary. Think of the question, pick a number 1 to 249, and the chart is cast for now and here. */
+/** Jan 2027: questions about you (love, marriage, career) come from your birth chart on the Ask screen. */
+function AskFromChartLink() {
+  const navigate = useNavigate();
+  const { self, profiles, ready } = useProfiles();
+  if (!ready) return null;
+  const go = () => navigate(self ? `/jyotish/kundli/${self.id}/ask` : profiles[0] ? `/jyotish/kundli/${profiles[0].id}/ask` : '/jyotish');
+  return (
+    <button type="button" onClick={go} className="text-left rounded-xl bg-neon-blue/10 border border-neon-blue/25 p-2.5 text-xs">
+      <span className="font-bold">Want answers from your own birth chart?</span> <span className="text-white/70">Love, marriage, career, money and more are on the Ask screen, read from your profile.</span> <span className="text-neon-blue font-bold">Open Ask</span>
+    </button>
+  );
+}
+
 function HoraryTab() {
   const [num, setNum] = useState('');
   const [busy, setBusy] = useState(false);
@@ -346,7 +341,8 @@ function HoraryTab() {
   };
   return (
     <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="KP Prashna">
-      <h2 className="text-sm font-bold">Ask a question (KP Prashna)</h2>
+      <h2 className="text-sm font-bold">Question chart (KP Prashna)</h2>
+      <AskFromChartLink />
       <p className="text-xs text-white/60">{texts['kp.horary']?.simple ?? 'Think of one clear question, then say the first number from 1 to 249 that comes to mind. The chart is cast for this moment, where you are.'}</p>
       <div className="flex gap-2">
         <input inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="1 to 249" aria-label="Your number" className="flex-1 min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm text-white" />
