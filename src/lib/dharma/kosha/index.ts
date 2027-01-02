@@ -9,11 +9,19 @@ type Loader = () => Promise<{ default: KoshaEntry[] }>;
 
 /** Data files, added round by round. */
 const FILES: Record<string, Loader> = {
+  vedas: () => import('./data/vedas'),
+  scriptures: () => import('./data/scriptures'),
 };
 
 /** Which files hold each volume's entries. */
 export const VOLUME_FILES: Record<number, string[]> = {
+  1: ['vedas'],
+  2: ['vedas'],
+  3: ['scriptures'],
 };
+
+/** Every data file (the tests check them all). */
+export const DATA_FILES = FILES;
 
 const loaded = new Map<string, KoshaEntry[]>();
 const byId = new Map<string, KoshaEntry>();
