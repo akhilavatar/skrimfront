@@ -11,6 +11,8 @@ type Loader = () => Promise<{ default: KoshaEntry[] }>;
 const FILES: Record<string, Loader> = {
   vedas: () => import('./data/vedas'),
   scriptures: () => import('./data/scriptures'),
+  deities: () => import('./data/deities'),
+  avatars: () => import('./data/avatars'),
 };
 
 /** Which files hold each volume's entries. */
@@ -18,6 +20,8 @@ export const VOLUME_FILES: Record<number, string[]> = {
   1: ['vedas'],
   2: ['vedas'],
   3: ['scriptures'],
+  4: ['deities'],
+  5: ['avatars'],
 };
 
 /** Every data file (the tests check them all). */
