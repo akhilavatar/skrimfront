@@ -6,7 +6,7 @@
  */
 
 export type EntryType =
-  | 'scripture' | 'deity' | 'avatar' | 'graha' | 'temple' | 'circuit' | 'sage' | 'dynasty'
+  | 'scripture' | 'deity' | 'avatar' | 'graha' | 'temple' | 'circuit' | 'sage' | 'person' | 'dynasty'
   | 'being' | 'place' | 'loka' | 'time' | 'event' | 'darshana' | 'tradition' | 'science' | 'ritual' | 'festival' | 'concept';
 
 /**

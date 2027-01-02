@@ -17,6 +17,7 @@ const FILES: Record<string, Loader> = {
   navagraha: () => import('./data/navagraha'),
   temples: () => import('./data/temples'),
   divyadesam: () => import('./data/divyadesam'),
+  sages: () => import('./data/sages'),
 };
 
 /** Which files hold each volume's entries. */
@@ -28,6 +29,7 @@ export const VOLUME_FILES: Record<number, string[]> = {
   5: ['avatars'],
   6: ['cosmos'],
   7: ['navagraha'],
+  8: ['sages'],
   12: ['temples', 'divyadesam', 'navagraha'],
 };
 
@@ -84,6 +86,6 @@ export const LENS_LABEL: Record<string, { label: string; tone: string }> = {
 
 export const TYPE_LABEL: Record<string, string> = {
   scripture: 'Scripture', deity: 'Deity', avatar: 'Avatar', graha: 'Graha', temple: 'Temple', circuit: 'Temple circuit',
-  sage: 'Sage', dynasty: 'Dynasty', being: 'Beings', place: 'Sacred place', loka: 'World (loka)', time: 'Time',
+  sage: 'Sage or saint', person: 'Person', dynasty: 'Dynasty', being: 'Beings', place: 'Sacred place', loka: 'World (loka)', time: 'Time',
   event: 'Event', darshana: 'Darshana', tradition: 'Tradition', science: 'Science or art', ritual: 'Ritual', festival: 'Festival', concept: 'Idea',
 };
