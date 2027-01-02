@@ -5,12 +5,14 @@
 import type { StoryChapter, YugaId } from '../types';
 import { SATYA } from './satya';
 import { TRETA } from './treta';
+import { DVAPARA } from './dvapara';
+import { KALI } from './kali';
 
 export const STORIES: Record<YugaId, StoryChapter[]> = {
   satya: SATYA,
   treta: TRETA,
-  dvapara: [],
-  kali: [],
+  dvapara: DVAPARA,
+  kali: KALI,
 };
 
 export const storyItemId = (yuga: YugaId, chapter: string) => `story:${yuga}.${chapter}`;

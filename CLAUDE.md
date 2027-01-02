@@ -285,3 +285,5 @@ docker compose -f docker-compose.local.yml up --build
 - Category `spirituality` (🪔) added to the category list, the create flow and the interest picker.
 - Round 2: `lib/dharma/stories/satya.ts` and `treta.ts` (7 + 11 chapters, three-question quiz each),
   `components/dharma/ChapterReader.tsx` and `StoryScene.tsx` (signs, never faces of deities). Two right answers pass.
+- Round 3: `lib/dharma/stories/dvapara.ts` (Krishna and the Mahabharata, 10 chapters, the war told gently) and
+  `kali.ts` (Parikshit, the divine name, saints from several traditions, Kalki; 9 chapters).
