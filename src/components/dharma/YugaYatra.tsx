@@ -33,8 +33,30 @@ type View =
   | { kind: 'gita' }
   | { kind: 'gitaChapter'; chapter: number; verse?: number; listen?: boolean };
 
-export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
+/** Gyana Kosha: where the Yatra opens when the library links into it ("story:treta.hanuman", "gita:2.47"). */
+export function viewFromAt(at: string | undefined): View {
+  if (!at) return { kind: 'home' };
+  const [kind, ref] = [at.slice(0, at.indexOf(':')), at.slice(at.indexOf(':') + 1)];
+  if (kind === 'gita') {
+    const [c, v] = ref.split('.').map(Number);
+    if (c >= 1 && c <= 18) return { kind: 'gitaChapter', chapter: c, verse: v || undefined };
+  }
+  if (kind === 'story') {
+    const [yuga, id] = ref.split('.');
+    const list = STORIES[yuga as YugaId];
+    const index = list ? list.findIndex((c) => c.id === id) : -1;
+    if (index >= 0) return { kind: 'story', yuga: yuga as YugaId, index };
+    if (list) return { kind: 'yuga', yuga: yuga as YugaId };
+  }
+  return { kind: 'home' };
+}
+
+export function YugaYatra({ onClose, worldId, joined, onOpenVoice, at, onOpenKosha }: {
   worldName?: string;
+  /** Gyana Kosha: open straight at a story or verse. */
+  at?: string;
+  /** Gyana Kosha: opens the library. */
+  onOpenKosha?: () => void;
   onClose: () => void;
   /** Round 5: this World, so a verse card can be shared here as a post. */
   worldId?: string;
@@ -42,7 +64,7 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
   /** Round 5: opens this World's voice room (members only). */
   onOpenVoice?: () => void;
 }) {
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const [view, setView] = useState<View>(() => viewFromAt(at));
   const [progress, setProgress] = useState<DharmaProgress>({ done: [] });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -132,6 +154,15 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
                 <span className="block text-xs text-white/70">{t('gita_blurb')} {GITA_CHAPTERS.length} chapters · {gitaRead}/{GITA_TOTAL_VERSES} verses read</span>
               </span>
             </button>
+            {onOpenKosha && (
+              <button type="button" onClick={onOpenKosha} className="text-left rounded-3xl border border-white/15 p-4 flex items-center gap-4 bg-white/5">
+                <span className="text-3xl" aria-hidden="true">📚</span>
+                <span className="flex-1">
+                  <span className="block font-black">Gyana Kosha</span>
+                  <span className="block text-xs text-white/70">The library: scriptures, deities, avatars, the grahas, sages, temples, philosophy and festivals.</span>
+                </span>
+              </button>
+            )}
             <SatsangCard onOpenVoice={joined && onOpenVoice ? () => { onClose(); onOpenVoice(); } : undefined} />
             <p className="text-xs text-white/60">The four yugas together make one Maha Yuga of {yugaYears(MAHA_YUGA_YEARS)} years, as the Vishnu Purana counts it.</p>
             <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/70 flex flex-col gap-2">
