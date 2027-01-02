@@ -17,9 +17,12 @@ import { DEFAULT_AVATAR } from '../lib/defaultAvatar';
 import { OmIcon } from './jyotish/OmIcon';
 import { railEntryShown } from '../lib/rail/entry';
 import { PointsEarnList } from './PointsEarnList';
+import { shouldShowNew, useNewBadgesSeen } from '../lib/newBadges';
 
-function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip, delay = 0 }: any) {
+function SidebarNavItem({ icon: Icon, label, path, badge, isVeil = false, chip: chipProp, newBadge, seenBadges = [], delay = 0 }: any) {
   const { pathname } = useLocation();
+  // NEW shows until this person opens the section, at most 30 days (src/lib/newBadges.ts).
+  const chip = chipProp ?? (newBadge && shouldShowNew(newBadge, seenBadges) ? 'NEW' : undefined);
   const isActive = pathname === path;
   
   if (isVeil) {
@@ -70,6 +73,7 @@ function pickTopBadge(badges: BadgeKey[]): BadgeKey | null {
 
 export function DashboardSidebar() {
   const currentUser = useCurrentUser();
+  const seenBadges = useNewBadgesSeen(currentUser?.id);
   const { stats: realStats } = useUserStats();
   const achievements = useAchievements();
   const { missions } = useDailyMissionsReal();
@@ -293,14 +297,14 @@ export function DashboardSidebar() {
          <div className="flex flex-col gap-[4px]">
            <SidebarNavItem icon={Home} label="Pulse" path="/" delay={0.05} />
            <SidebarNavItem icon={Compass} label="Discover" path="/discover" delay={0.1} />
-           <SidebarNavItem icon={Orbit} label="Orbit" path="/orbit" chip="NEW" delay={0.12} />
-           <SidebarNavItem icon={PlaySquare} label="Vibes" path="/vibes" chip="NEW" delay={0.15} />
+           <SidebarNavItem icon={Orbit} label="Orbit" path="/orbit" newBadge="orbit" seenBadges={seenBadges} delay={0.12} />
+           <SidebarNavItem icon={PlaySquare} label="Vibes" path="/vibes" newBadge="vibes" seenBadges={seenBadges} delay={0.15} />
            <SidebarNavItem icon={MessageCircle} label="Connect" path="/connect" delay={0.2} />
            <SidebarNavItem icon={User} label="Identity" path="/identity" delay={0.25} />
            <SidebarNavItem icon={Users} label="Worlds" path="/worlds" delay={0.3} />
-           <SidebarNavItem icon={Store} label="Vyapora" path="/vyapora" chip="NEW" delay={0.32} />
-           <SidebarNavItem icon={OmIcon} label="Jyotish Mitra" path="/jyotish" chip="NEW" delay={0.33} />
-           {railEntryShown() && <SidebarNavItem icon={TrainFront} label="Skrim Rail" path="/rail" chip="NEW" delay={0.34} />}
+           <SidebarNavItem icon={Store} label="Vyapora" path="/vyapora" newBadge="vyapora" seenBadges={seenBadges} delay={0.32} />
+           <SidebarNavItem icon={OmIcon} label="Jyotish Mitra" path="/jyotish" newBadge="jyotish" seenBadges={seenBadges} delay={0.33} />
+           {railEntryShown() && <SidebarNavItem icon={TrainFront} label="Skrim Rail" path="/rail" newBadge="rail" seenBadges={seenBadges} delay={0.34} />}
            
            {/* TRM-B31: higher up, so it isn't cut off on short screens. */}
            <button
@@ -315,7 +319,7 @@ export function DashboardSidebar() {
            </div>
            
            <SidebarNavItem icon={Bell} label="Signal" path="/signal" badge={signalUnread > 0 ? signalUnread : undefined} delay={0.35} />
-           <SidebarNavItem icon={CalendarHeart} label="Calendar" path="/calendar" chip="NEW" delay={0.37} />
+           <SidebarNavItem icon={CalendarHeart} label="Calendar" path="/calendar" newBadge="calendar" seenBadges={seenBadges} delay={0.37} />
            <SidebarNavItem icon={Lock} label="Veil" path="/veil" isVeil={true} chip="E2E" delay={0.4} />
             
          </div>
