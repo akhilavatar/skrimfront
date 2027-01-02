@@ -51,6 +51,7 @@ export function askScreenPath(screen: AskScreen, profileId: string): string {
     case 'muhurat':
     case 'prashna': return '/jyotish/muhurat';
     case 'extras': return `/jyotish/kundli/${profileId}/extras`;
+    case 'vastu_home': return `/jyotish/vastu-home?profile=${encodeURIComponent(profileId)}`;
   }
 }
 
@@ -59,6 +60,7 @@ const SCREEN_LABEL: Record<AskScreen, string> = {
   month_scores: 'Open good days this month', year_ahead: 'Open your year ahead', report: 'Open the full report', calendar: 'Open the calendar',
   dashas: 'Open your dashas', match: 'Open Match', doshas: 'Open doshas and remedies', muhurat: 'Open Muhurat', prashna: 'Ask a question chart (Prashna)',
   extras: 'Open lucky things',
+  vastu_home: 'Open Check my home',
 };
 
 export default function JyotishAskScreen() {

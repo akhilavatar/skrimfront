@@ -54,3 +54,22 @@ describe('home Vastu drawing (round 4)', () => {
     expect([0, 90, 270].map(northOnPlan)).toEqual([0, 270, 90]);
   });
 });
+
+import { loadLastMode, saveLastMode } from '../vastu/homeGrid';
+
+describe('home Vastu round 5', () => {
+  it('remembers the last checked layout kind on this phone', () => {
+    const store = new Map<string, string>();
+    const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };
+    const g = globalThis as unknown as { localStorage?: unknown };
+    const before = g.localStorage;
+    g.localStorage = ls;
+    try {
+      expect(loadLastMode()).toBeNull();
+      saveLastMode('draw');
+      expect(loadLastMode()).toBe('draw');
+    } finally {
+      g.localStorage = before;
+    }
+  });
+});

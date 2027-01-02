@@ -22,14 +22,14 @@
  * AI reads it. The server scores the layout and forgets it.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Compass, ImagePlus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   checkHome, getTexts, getVastu, listProfiles, NAKSHATRA_NAMES, RASHI_NAMES,
   type BirthProfile, type ExplainText, type GrahaId, type HomeDrawing, type HomeFindingRating, type HomeFit, type HomeLayout, type HomeReading, type VastuDirection, type VastuGuide, type VastuZone,
 } from '../lib/jyotishApi';
 import { useJyotishLang } from '../hooks/useJyotishUi';
-import { cleanLayout, DIR_NAME, EIGHT_DIRS, EMPTY_HOME, GRID_ORDER, loadSavedHome, saveHome, toggleMissing, toggleRoom } from '../lib/vastu/homeGrid';
+import { cleanLayout, DIR_NAME, EIGHT_DIRS, EMPTY_HOME, GRID_ORDER, loadLastMode, loadSavedHome, saveHome, saveLastMode, toggleMissing, toggleRoom } from '../lib/vastu/homeGrid';
 import { directionFromHeading, startCompass } from '../lib/vastu/compass';
 import { loadPlanPicture } from '../lib/vastu/planPicture';
 import { EMPTY_DRAWING, loadSavedDrawing, saveDrawing } from '../lib/vastu/drawing';
@@ -76,11 +76,14 @@ function DirButtons({ value, onPick, label, allowFlat }: { value: string | undef
 
 export default function JyotishVastuHomeScreen() {
   const navigate = useNavigate();
+  // Round 5: Ask Jyotish Mitra opens this screen with ?profile=<id> to pick that person.
+  const [params] = useSearchParams();
+  const askedFor = params.get('profile');
   const [guide, setGuide] = useState<VastuGuide | null>(null);
   const [home, setHome] = useState<HomeLayout>(() => loadSavedHome() ?? EMPTY_HOME);
   const [box, setBox] = useState<VastuZone | null>(null);
   const [drawing, setDrawing] = useState<HomeDrawing>(() => loadSavedDrawing() ?? EMPTY_DRAWING);
-  const [mode, setMode] = useState<'grid' | 'draw'>(() => (loadSavedDrawing()?.boxes.length ? 'draw' : 'grid'));
+  const [mode, setMode] = useState<'grid' | 'draw'>(() => loadLastMode() ?? (loadSavedDrawing()?.boxes.length ? 'draw' : 'grid'));
   const [reading, setReading] = useState<HomeReading | null>(null);
   const [fit, setFit] = useState<HomeFit | null>(null);
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
@@ -91,8 +94,12 @@ export default function JyotishVastuHomeScreen() {
 
   useEffect(() => { getVastu().then(setGuide).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
-    listProfiles().then((x) => { setProfiles(x.profiles); const s = x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0]; if (s) setWho(s.id); }).catch(() => { /* the fit is optional */ });
-  }, []);
+    listProfiles().then((x) => {
+      setProfiles(x.profiles);
+      const s = x.profiles.find((p) => p.id === askedFor) ?? x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0];
+      if (s) setWho(s.id);
+    }).catch(() => { /* the fit is optional */ });
+  }, [askedFor]);
   useEffect(() => { saveHome(home); }, [home]);
   useEffect(() => { saveDrawing(drawing); }, [drawing]);
   // A changed layout makes the old reading out of date.
@@ -112,6 +119,7 @@ export default function JyotishVastuHomeScreen() {
       const r = await checkHome(cleanLayout(sized), who || undefined, mode === 'draw' ? drawing : undefined);
       setReading(r.home);
       setFit(r.fit);
+      saveLastMode(mode);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       setError((e as Error).message);

@@ -72,3 +72,17 @@ export function saveHome(home: HomeLayout | null): void {
     else localStorage.removeItem(KEY);
   } catch { /* private mode: nothing kept */ }
 }
+
+/** Round 5: which layout the user last checked (grid or drawing), so the report can show the same one. */
+const MODE_KEY = 'skrim_jyotish_vastu_mode_v1';
+export function saveLastMode(mode: 'grid' | 'draw'): void {
+  try { localStorage.setItem(MODE_KEY, mode); } catch { /* private mode */ }
+}
+export function loadLastMode(): 'grid' | 'draw' | null {
+  try {
+    const v = localStorage.getItem(MODE_KEY);
+    return v === 'grid' || v === 'draw' ? v : null;
+  } catch {
+    return null;
+  }
+}
