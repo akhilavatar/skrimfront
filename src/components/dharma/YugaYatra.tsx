@@ -7,11 +7,14 @@
  * Home: the map of the four yugas. Each yuga: what the Puranas say about it,
  * then its story chapters. Progress is saved on the server (only ids).
  * Round 2: the chapter reader with its quiz.
+ * Round 4: the Bhagavad Gita, verse by verse, with the chariot in 3D.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, X, Check, BookOpen, Award } from 'lucide-react';
 import { YugaMap } from './YugaMap';
 import { ChapterReader } from './ChapterReader';
+import { GitaChapterList, GitaChapterReader } from './GitaReader';
+import { GITA_CHAPTERS, GITA_TOTAL_VERSES } from '../../lib/dharma/gita/chapters';
 import { YUGAS, YUGA_BY_ID, yugaYears, MAHA_YUGA_YEARS } from '../../lib/dharma/yugas';
 import { STORIES, storyItemId, quizItemId } from '../../lib/dharma/stories';
 import { getDharmaProgress, markDharmaDone, resetDharmaProgress, type DharmaProgress } from '../../lib/dharma/api';
@@ -20,7 +23,9 @@ import type { YugaId } from '../../lib/dharma/types';
 type View =
   | { kind: 'home' }
   | { kind: 'yuga'; yuga: YugaId }
-  | { kind: 'story'; yuga: YugaId; index: number };
+  | { kind: 'story'; yuga: YugaId; index: number }
+  | { kind: 'gita' }
+  | { kind: 'gitaChapter'; chapter: number; verse?: number };
 
 export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void }) {
   const [view, setView] = useState<View>({ kind: 'home' });
@@ -45,6 +50,7 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
   const back = useCallback(() => {
     if (view.kind === 'home') onClose();
     else if (view.kind === 'story') setView({ kind: 'yuga', yuga: view.yuga });
+    else if (view.kind === 'gitaChapter') setView({ kind: 'gita' });
     else setView({ kind: 'home' });
   }, [view, onClose]);
 
@@ -69,7 +75,11 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
     return out;
   }, [done]);
 
-  const title = view.kind === 'home' ? 'Yuga Yatra' : YUGA_BY_ID[view.yuga].name;
+  const title = view.kind === 'home' ? 'Yuga Yatra'
+    : view.kind === 'gita' ? 'Bhagavad Gita'
+    : view.kind === 'gitaChapter' ? `Gita · Chapter ${view.chapter}`
+    : YUGA_BY_ID[view.yuga].name;
+  const gitaRead = useMemo(() => progress.done.filter((id) => id.startsWith('gita:')).length, [progress.done]);
   const scroller = React.useRef<HTMLDivElement>(null);
   useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); }, [view]);
 
@@ -93,6 +103,13 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
               {loadError && <p className="mt-2 text-xs text-amber-300" role="status">{loadError} Your reading still counts on this phone.</p>}
             </div>
             <YugaMap progress={perYuga} onPick={(id) => setView({ kind: 'yuga', yuga: id })} />
+            <button type="button" onClick={() => setView({ kind: 'gita' })} className="text-left rounded-3xl border border-amber-300/30 p-4 flex items-center gap-4" style={{ background: 'linear-gradient(135deg, #f9731633, #1b1538)' }}>
+              <span className="text-3xl" aria-hidden="true">🦚</span>
+              <span className="flex-1">
+                <span className="block font-black">Bhagavad Gita</span>
+                <span className="block text-xs text-white/70">Sit with Krishna and Arjuna on the chariot, verse by verse. {GITA_CHAPTERS.length} chapters · {gitaRead}/{GITA_TOTAL_VERSES} verses read</span>
+              </span>
+            </button>
             <p className="text-xs text-white/60">The four yugas together make one Maha Yuga of {yugaYears(MAHA_YUGA_YEARS)} years, as the Vishnu Purana counts it.</p>
             <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/70 flex flex-col gap-2">
               <h2 className="text-sm font-bold text-white">About these stories</h2>
@@ -150,6 +167,18 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
             </div>
           );
         })()}
+
+        {view.kind === 'gita' && <GitaChapterList done={done} onOpen={(n) => setView({ kind: 'gitaChapter', chapter: n })} />}
+
+        {view.kind === 'gitaChapter' && (
+          <GitaChapterReader
+            chapter={view.chapter}
+            startVerse={view.verse}
+            done={done}
+            onFinish={finish}
+            onChapter={(n) => setView({ kind: 'gitaChapter', chapter: n })}
+          />
+        )}
 
         {view.kind === 'story' && (() => {
           const y = YUGA_BY_ID[view.yuga];

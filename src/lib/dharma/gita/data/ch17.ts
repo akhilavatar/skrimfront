@@ -1,0 +1,39 @@
+/**
+ * Bhagavad Gita, chapter 17. Sanskrit text (public domain) from the gita/gita
+ * data set (Unlicense). Meanings written for Skrim in plain English, our own
+ * words, verse by verse, to be checked by a Sanskrit scholar. Edit them here.
+ */
+import type { GitaVerse } from '../types';
+
+const VERSES: GitaVerse[] = [
+  {"n": 1, "sp": "A", "h": true, "sa": ["ये शास्त्रविधिमुत्सृज्य यजन्ते श्रद्धयाऽन्विताः", "तेषां निष्ठा तु का कृष्ण सत्त्वमाहो रजस्तमः"], "en": "Krishna, what is the state of those who set aside the rules of scripture but worship with faith? Is it goodness, passion or darkness?"},
+  {"n": 2, "sp": "K", "h": true, "sa": ["त्रिविधा भवति श्रद्धा देहिनां सा स्वभावजा", "सात्त्विकी राजसी चैव तामसी चेति तां श्रृणु"], "en": "The faith of embodied beings is of three kinds, born of their own nature: of goodness, of passion and of darkness. Hear about it."},
+  {"n": 3, "sp": "K", "h": false, "sa": ["सत्त्वानुरूपा सर्वस्य श्रद्धा भवति भारत", "श्रद्धामयोऽयं पुरुषो यो यच्छ्रद्धः स एव सः"], "en": "Everyone's faith follows their nature, Arjuna. A person is made of their faith: whatever their faith is, that is what they are."},
+  {"n": 4, "sp": "K", "h": false, "sa": ["यजन्ते सात्त्विका देवान्यक्षरक्षांसि राजसाः", "प्रेतान्भूतगणांश्चान्ये यजन्ते तामसा जनाः"], "en": "People of goodness worship the gods, people of passion worship yakshas and rakshasas, and others, people of darkness, worship ghosts and spirits."},
+  {"n": 5, "sp": "K", "h": false, "sa": ["अशास्त्रविहितं घोरं तप्यन्ते ये तपो जनाः", "दम्भाहङ्कारसंयुक्ताः कामरागबलान्विताः"], "en": "People who practise terrible austerities not taught by scripture, full of hypocrisy and ego, driven by desire, attachment and force,"},
+  {"n": 6, "sp": "K", "h": false, "sa": ["कर्षयन्तः शरीरस्थं भूतग्राममचेतसः", "मां चैवान्तःशरीरस्थं तान्विद्ध्यासुरनिश्चयान्"], "en": "thoughtlessly torturing the elements in their bodies and me who dwells within, know them to be of demonic resolve."},
+  {"n": 7, "sp": "K", "h": false, "sa": ["आहारस्त्वपि सर्वस्य त्रिविधो भवति प्रियः", "यज्ञस्तपस्तथा दानं तेषां भेदमिमं श्रृणु"], "en": "The food each person likes is also of three kinds, as are their sacrifice, austerity and giving. Hear how they differ."},
+  {"n": 8, "sp": "K", "h": false, "sa": ["आयुःसत्त्वबलारोग्यसुखप्रीतिविवर्धनाः", "रस्याः स्निग्धाः स्थिरा हृद्या आहाराः सात्त्विकप्रियाः"], "en": "Foods that increase life, goodness, strength, health, happiness and cheer, that are tasty, smooth, nourishing and pleasing, are dear to people of goodness."},
+  {"n": 9, "sp": "K", "h": false, "sa": ["कट्वम्ललवणात्युष्णतीक्ष्णरूक्षविदाहिनः", "आहारा राजसस्येष्टा दुःखशोकामयप्रदाः"], "en": "Foods that are bitter, sour, salty, very hot, pungent, dry and burning, causing pain, sorrow and illness, are liked by people of passion."},
+  {"n": 10, "sp": "K", "h": false, "sa": ["यातयामं गतरसं पूति पर्युषितं च यत्", "उच्छिष्टमपि चामेध्यं भोजनं तामसप्रियम्"], "en": "Food that is stale, tasteless, spoiled, left overnight, leftover and impure is dear to people of darkness."},
+  {"n": 11, "sp": "K", "h": false, "sa": ["अफलाकाङ्क्षिभिर्यज्ञो विधिदृष्टो य इज्यते", "यष्टव्यमेवेति मनः समाधाय स सात्त्विकः"], "en": "Sacrifice made according to scripture by those who seek no reward, with the mind set firmly on \"this is to be done\", is of goodness."},
+  {"n": 12, "sp": "K", "h": false, "sa": ["अभिसंधाय तु फलं दम्भार्थमपि चैव यत्", "इज्यते भरतश्रेष्ठ तं यज्ञं विद्धि राजसम्"], "en": "But sacrifice made seeking reward, or for show, know that to be of passion, best of the Bharatas."},
+  {"n": 13, "sp": "K", "h": false, "sa": ["विधिहीनमसृष्टान्नं मन्त्रहीनमदक्षिणम्", "श्रद्धाविरहितं यज्ञं तामसं परिचक्षते"], "en": "Sacrifice made against the rules of scripture, without giving food, without mantras, without gifts to the priests and without faith, is said to be of darkness."},
+  {"n": 14, "sp": "K", "h": false, "sa": ["देवद्विजगुरुप्राज्ञपूजनं शौचमार्जवम्", "ब्रह्मचर्यमहिंसा च शारीरं तप उच्यते"], "en": "Worship of the gods, the twice-born, teachers and the wise, purity, honesty, self-control and non-violence are called austerity of the body."},
+  {"n": 15, "sp": "K", "h": false, "sa": ["अनुद्वेगकरं वाक्यं सत्यं प्रियहितं च यत्", "स्वाध्यायाभ्यसनं चैव वाङ्मयं तप उच्यते"], "en": "Words that cause no distress, that are true, kind and helpful, and regular study of scripture are called austerity of speech."},
+  {"n": 16, "sp": "K", "h": false, "sa": ["मनःप्रसादः सौम्यत्वं मौनमात्मविनिग्रहः", "भावसंशुद्धिरित्येतत्तपो मानसमुच्यते"], "en": "Peace of mind, gentleness, silence, self-control and purity of heart are called austerity of the mind."},
+  {"n": 17, "sp": "K", "h": false, "sa": ["श्रद्धया परया तप्तं तपस्तत्ित्रविधं नरैः", "अफलाकाङ्क्षिभिर्युक्तैः सात्त्विकं परिचक्षते"], "en": "This threefold austerity, practised with supreme faith by those who seek no reward and are steady in yoga, is said to be of goodness."},
+  {"n": 18, "sp": "K", "h": false, "sa": ["सत्कारमानपूजार्थं तपो दम्भेन चैव यत्", "क्रियते तदिह प्रोक्तं राजसं चलमध्रुवम्"], "en": "Austerity done to gain respect, honour and reverence, and for show, is said here to be of passion. It is unsteady and does not last."},
+  {"n": 19, "sp": "K", "h": false, "sa": ["मूढग्राहेणात्मनो यत्पीडया क्रियते तपः", "परस्योत्सादनार्थं वा तत्तामसमुदाहृतम्"], "en": "Austerity done out of foolish stubbornness, by torturing oneself, or to harm another, is said to be of darkness."},
+  {"n": 20, "sp": "K", "h": false, "sa": ["दातव्यमिति यद्दानं दीयतेऽनुपकारिणे", "देशे काले च पात्रे च तद्दानं सात्त्विकं स्मृतम्"], "en": "A gift given because it should be given, to one who cannot repay, at the right place and time and to a worthy person, is said to be of goodness."},
+  {"n": 21, "sp": "K", "h": false, "sa": ["यत्तु प्रत्युपकारार्थं फलमुद्दिश्य वा पुनः", "दीयते च परिक्लिष्टं तद्दानं राजसं स्मृतम्"], "en": "A gift given in expectation of return, or looking for reward, or given unwillingly, is said to be of passion."},
+  {"n": 22, "sp": "K", "h": false, "sa": ["अदेशकाले यद्दानमपात्रेभ्यश्च दीयते", "असत्कृतमवज्ञातं तत्तामसमुदाहृतम्"], "en": "A gift given at the wrong place and time, to unworthy people, without respect or with contempt, is said to be of darkness."},
+  {"n": 23, "sp": "K", "h": false, "sa": ["तत्सदिति निर्देशो ब्रह्मणस्त्रिविधः स्मृतः", "ब्राह्मणास्तेन वेदाश्च यज्ञाश्च विहिताः पुरा"], "en": "\"Om Tat Sat\" is said to be the threefold name of Brahman. By it, the brahmins, the Vedas and sacrifice were made in ancient times."},
+  {"n": 24, "sp": "K", "h": false, "sa": ["तस्मादोमित्युदाहृत्य यज्ञदानतपःक्रियाः", "प्रवर्तन्ते विधानोक्ताः सततं ब्रह्मवादिनाम्"], "en": "So those who follow Brahman always begin their acts of sacrifice, giving and austerity, as taught in scripture, by saying \"Om\"."},
+  {"n": 25, "sp": "K", "h": false, "sa": ["तदित्यनभिसन्धाय फलं यज्ञतपःक्रियाः", "दानक्रियाश्च विविधाः क्रियन्ते मोक्षकाङ्क्षि"], "en": "Saying \"Tat\", those seeking freedom do acts of sacrifice, austerity and giving without seeking reward."},
+  {"n": 26, "sp": "K", "h": false, "sa": ["सद्भावे साधुभावे च सदित्येतत्प्रयुज्यते", "प्रशस्ते कर्मणि तथा सच्छब्दः पार्थ युज्यते"], "en": "\"Sat\" is used to mean reality and goodness. And \"Sat\" is also used for good actions, son of Pritha."},
+  {"n": 27, "sp": "K", "h": false, "sa": ["यज्ञे तपसि दाने च स्थितिः सदिति चोच्यते", "कर्म चैव तदर्थीयं सदित्येवाभिधीयते"], "en": "Steadiness in sacrifice, austerity and giving is also called \"Sat\", and any action done for that purpose is called \"Sat\"."},
+  {"n": 28, "sp": "K", "h": false, "sa": ["अश्रद्धया हुतं दत्तं तपस्तप्तं कृतं च यत्", "असदित्युच्यते पार्थ न च तत्प्रेत्य नो इह"], "en": "Whatever is offered, given or done as austerity without faith is called \"asat\", unreal, son of Pritha. It is of no value here or hereafter."},
+];
+
+export default VERSES;
