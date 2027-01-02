@@ -20,6 +20,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GitaSpeaker } from './gita/types';
 import { createDawnSky } from './kuru/sky';
 import { goldSet, groundSet, silkSet, softDot, tileNoise, woodSet, type PbrSet } from './kuru/textures';
+import { boneOf, posesFor, PLACES, type Cast } from './kuru/cast';
+
+const PLACE_ARJUNA = PLACES.arjuna;
 
 export type SceneTier = 'high' | 'medium';
 
@@ -35,6 +38,10 @@ export interface ChariotScene {
   setMoment: (speaker: GitaSpeaker, chapter: number, verse: number) => void;
   /** Move things a little each frame (t in seconds). */
   tick: (t: number, dt: number, calm: boolean) => void;
+  /** Round 3: the Blender-made figures take over from the stand-ins. */
+  setCast: (cast: Cast | null) => void;
+  /** The figures, once loaded. */
+  readonly cast: Cast | null;
   dispose: () => void;
 }
 
@@ -395,6 +402,83 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
   let speaker: GitaSpeaker = 'D';
   let chapter = 1;
   let verse = 1;
+  let cast: Cast | null = null;
+  let turn = 0;
+  let snortIn = 6;
+  // Gandiva for the cast: a recurved bow of dark wood with a gold grip, placed each frame.
+  const gandiva = new THREE.Group();
+  {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = (i / 24) * 2 - 1;
+      pts.push(new THREE.Vector3(0, 0.75 * t, -0.05 * (1 - t * t) + 0.025 * t ** 4));
+    }
+    const limb = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.014, 8)), M('#4b2a14', { roughness: 0.45 }));
+    const grip = new THREE.Mesh(G(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 10)), gold);
+    grip.position.z = -0.05;
+    const str = new THREE.Mesh(G(new THREE.CylinderGeometry(0.0015, 0.0015, 1.5, 4)), M('#e9dfc4', { roughness: 0.6 }));
+    str.position.z = 0.025;
+    gandiva.add(limb, grip, str);
+    gandiva.visible = false;
+    shadowy(gandiva);
+    chariot.add(gandiva);
+  }
+  const handPos = new THREE.Vector3();
+  const placeBow = () => {
+    if (!cast) return;
+    const raised = chapter === 18 && verse >= 73;
+    const dropped = (chapter === 1 && verse >= 47) || (chapter === 2 && verse <= 10);
+    const inHand = raised || (!dropped && (speaker !== 'K' || chapter === 1));
+    if (dropped) {
+      // Laid down at his feet (1.47: he sank down, casting aside his bow).
+      gandiva.position.set(PLACE_ARJUNA.x + 0.3, 1.72, PLACE_ARJUNA.z + 0.35);
+      gandiva.rotation.set(Math.PI / 2, 0, 0.5);
+    } else if (inHand) {
+      const hand = boneOf(cast.arjuna.root, 'hand.L');
+      if (hand) {
+        hand.getWorldPosition(handPos);
+        chariot.worldToLocal(handPos);
+        gandiva.position.copy(handPos);
+      }
+      gandiva.rotation.set(raised ? -0.35 : 0.1, 0, raised ? 0.2 : 0.05);
+    } else {
+      // Resting against the chariot's side while he listens with folded hands.
+      gandiva.position.set(0.9, 2.35, PLACE_ARJUNA.z - 0.1);
+      gandiva.rotation.set(0, 0, -0.18);
+    }
+  };
+  // Reins: from Krishna's hands to the front horses' bridles.
+  const reinMat = M('#5a3420', { roughness: 0.7 });
+  const reinGeo = G(new THREE.CylinderGeometry(0.006, 0.006, 1, 5).translate(0, 0.5, 0));
+  const reins = [new THREE.Mesh(reinGeo, reinMat), new THREE.Mesh(reinGeo, reinMat)];
+  reins.forEach((r) => { r.visible = false; r.castShadow = true; chariot.add(r); });
+  const ra = new THREE.Vector3();
+  const rb = new THREE.Vector3();
+  const upY = new THREE.Vector3(0, 1, 0);
+  const placeReins = () => {
+    if (!cast) return;
+    const p = posesFor(speaker, chapter, verse);
+    const hands = p.krishna === 'reins' ? ['hand.L', 'hand.R'] : p.krishna === 'teach' ? ['hand.L'] : [];
+    reins.forEach((r, i) => {
+      const hand = hands[i] ? boneOf(cast!.krishna.root, hands[i]) : null;
+      const horse = cast!.horses[i]?.head;
+      r.visible = !!hand && !!horse && Math.abs(turn - p.krishnaTurn) < 0.3;
+      if (!r.visible || !hand || !horse) return;
+      hand.getWorldPosition(ra); chariot.worldToLocal(ra);
+      horse.getWorldPosition(rb); chariot.worldToLocal(rb);
+      rb.z += 0.25; rb.y -= 0.15;
+      const len = ra.distanceTo(rb);
+      r.position.copy(ra);
+      r.scale.set(1, len, 1);
+      r.quaternion.setFromUnitVectors(upY, rb.sub(ra).normalize());
+    });
+  };
+  const applyPoses = () => {
+    if (!cast) return;
+    const p = posesFor(speaker, chapter, verse);
+    cast.krishna.setPose(p.krishna);
+    cast.arjuna.setPose(p.arjuna);
+  };
   let kGlow = 0;
   let aGlow = 0;
   let cosmic = 0;
@@ -416,9 +500,21 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
     look: new THREE.Vector3(0, 2.2, 1.2),
     sunDir,
     chariot,
+    get cast() { return cast; },
+    setCast(c) {
+      cast = c;
+      halo.removeFromParent(); kLight.removeFromParent();
+      (c ? c.krishna.root : krishna.g).add(halo, kLight);
+      // Arjuna's light follows whichever Arjuna is showing.
+      aLight.removeFromParent();
+      (c ? c.arjuna.root : arjuna.g).add(aLight);
+      gandiva.visible = !!c;
+      applyPoses();
+    },
     setMoment(sp, ch, v) {
       speaker = sp; chapter = ch; verse = v;
       setBow();
+      applyPoses();
     },
     tick(t, dt, calm) {
       const kTarget = speaker === 'K' ? 1 : 0;
@@ -436,6 +532,27 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
       krishna.armR.rotation.x = -kGlow * (0.9 + (calm ? 0 : Math.sin(t * 1.3) * 0.08));
       krishna.armL.rotation.x = -0.6; // holding the reins
       arjuna.armL.rotation.x = aGlow * -0.5;
+      if (cast) {
+        // Krishna turns back to Arjuna to teach, and to the horses to drive (slowly, over a second or two).
+        const want = posesFor(speaker, chapter, verse).krishnaTurn;
+        turn += (want - turn) * Math.min(1, dt * (calm ? 6 : 1.6));
+        cast.krishna.root.rotation.y = turn;
+        cast.krishna.update(dt);
+        cast.arjuna.update(dt);
+        placeBow();
+        placeReins();
+        if (!calm) {
+          snortIn -= dt;
+          if (snortIn <= 0) {
+            // Now and then a horse tosses its head, then settles again.
+            const h = cast.horses[Math.floor((t * 7) % cast.horses.length)];
+            h.setPose('snort', 0.3);
+            setTimeout(() => h.setPose('idle', 0.6), 1300);
+            snortIn = 9 + ((t * 13) % 8);
+          }
+        }
+        for (const h of cast.horses) h.update(calm ? 0 : dt);
+      }
       if (!calm) {
         windTime.value = t;
         const pos = bannerPos.array as Float32Array;
@@ -458,6 +575,8 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
       }
     },
     dispose() {
+      cast?.dispose();
+      cast = null;
       for (const d of disposers) d();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();

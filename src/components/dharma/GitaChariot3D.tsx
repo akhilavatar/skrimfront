@@ -11,11 +11,13 @@
  * while the scene is off screen or the app is hidden. If WebGL fails,
  * onFail switches the reader to the flat drawing.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { setupRenderer, SpeedCheck, rememberSlow, tierFor, type Tier } from '../../lib/look3d/base';
 import { createChariotScene, type ChariotScene, type SceneTier } from '../../lib/dharma/chariot3d';
 import { createKuruPost, type KuruPost } from '../../lib/dharma/kuru/post';
+import { loadGitaCast } from '../../lib/dharma/kuru/loader';
+import { placeCast } from '../../lib/dharma/kuru/cast';
 import { reducedMotion } from '../../lib/threeD';
 import type { GitaSpeaker } from '../../lib/dharma/gita/types';
 
@@ -39,6 +41,8 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
   const model = useRef<ChariotScene | null>(null);
   const fail = useRef(onFail);
   fail.current = onFail;
+  /** Loading the figures: null before, 0..1 while, 'done' or 'off' (stand-ins stay). */
+  const [cast, setCast] = useState<number | 'done' | 'off' | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -58,6 +62,20 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
     model.current = world;
     const cam = new THREE.PerspectiveCamera(45, 1, 0.2, 1200);
     let post: KuruPost = createKuruPost(renderer, world.scene, cam, tier, world.sunDir);
+    let alive = true;
+    // Round 3: the Blender-made Krishna, Arjuna and horses (about half a megabyte, kept on the phone).
+    if (renderer.capabilities.isWebGL2) {
+      setCast(0);
+      loadGitaCast((f) => { if (alive) setCast(f); })
+        .then((gltf) => {
+          if (!alive) return;
+          world.setCast(placeCast(gltf, world.chariot, { high: tier === 'high', shadows: renderer.shadowMap.enabled }));
+          setCast('done');
+        })
+        .catch(() => { if (alive) setCast('off'); });
+    } else {
+      setCast('off');
+    }
     const calm = reducedMotion();
     let yaw = 0.9;
     let pitch = 0.18;
@@ -134,6 +152,7 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
     };
     frame = requestAnimationFrame(loop);
     return () => {
+      alive = false;
       cancelAnimationFrame(frame);
       ro.disconnect();
       io?.disconnect();
@@ -152,5 +171,15 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
 
   useEffect(() => { model.current?.setMoment(speaker, chapter, verse); }, [speaker, chapter, verse]);
 
-  return <div ref={box} tabIndex={0} role="img" aria-label={label} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-amber-300" />;
+  return (
+    <>
+      <div ref={box} tabIndex={0} role="img" aria-label={label} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-amber-300" />
+      {typeof cast === 'number' && (
+        <div role="status" className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/50 px-3 py-1 text-[11px] text-white/80">
+          <span className="h-1 w-16 overflow-hidden rounded-full bg-white/20"><span className="block h-full bg-amber-300 transition-all" style={{ width: `${Math.round(cast * 100)}%` }} /></span>
+          Bringing Krishna and Arjuna…
+        </div>
+      )}
+    </>
+  );
 }
