@@ -320,3 +320,10 @@ docker compose -f docker-compose.local.yml up --build
   copy on the chariot (stand-ins hidden), `posesFor()` picks poses per verse, `boneOf()` finds bones (three drops
   dots: hand.L → handL, Arjuna's handL_1). `chariot3d.ts` `setCast()`: Krishna turns to Arjuna to teach, reins,
   Gandiva at his feet/in hand/raised, horses snort now and then. WebGL 2 only (three r160 skins only there).
+- Speaking Krishna round 4 (performance): `kuru/face.ts` (lips from the voice's mouth value via aa/oo/ee/mm, blinks,
+  Krishna's calm smile and a glance at the camera now and then; head starts each frame from rest), `kuru/shots.ts`
+  (shot list: wide, over-the-shoulder onto Krishna/Arjuna with depth of field, push-in on 2.47, 4.7, 9.26, 18.66…,
+  low hero shot in ch 11, the armies for the conches 1.12–1.19), `kuru/ambience.ts` (wind, far armies, tanpura,
+  horse, conches; all synthesised with Web Audio, no files; dips while a verse is read; `ambience` in voice prefs,
+  "Sound of the field" chip). `GitaChariot3D.tsx` follows the shot list until dragged, back after 15 s; cuts instead
+  of glides with reduced motion. Halo is a camera-facing sprite that grows into the ch 11 radiance.

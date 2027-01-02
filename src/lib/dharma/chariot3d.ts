@@ -21,6 +21,8 @@ import type { GitaSpeaker } from './gita/types';
 import { createDawnSky } from './kuru/sky';
 import { goldSet, groundSet, silkSet, softDot, tileNoise, woodSet, type PbrSet } from './kuru/textures';
 import { boneOf, posesFor, PLACES, type Cast } from './kuru/cast';
+import { FaceDriver } from './kuru/face';
+import type { SpeakingNow } from './speakingBus';
 
 const PLACE_ARJUNA = PLACES.arjuna;
 
@@ -42,6 +44,12 @@ export interface ChariotScene {
   setCast: (cast: Cast | null) => void;
   /** The figures, once loaded. */
   readonly cast: Cast | null;
+  /** Round 4: who is speaking now and how open the mouth is (from the voice). */
+  setVoice: (now: SpeakingNow) => void;
+  /** Round 4: where the viewer (camera) is, for the glance now and then. */
+  setViewer: (pos: THREE.Vector3) => void;
+  /** World positions of Krishna's and Arjuna's heads (for the camera's shots). */
+  heads: (k: THREE.Vector3, a: THREE.Vector3) => void;
   dispose: () => void;
 }
 
@@ -374,11 +382,13 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
   const aLight = new THREE.PointLight('#cfe3ff', 0, 5);
   aLight.position.set(0, 2.2, 0.8);
   arjuna.g.add(aLight);
-  const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd27a').multiplyScalar(2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  // The halo (prabhamandala) behind Krishna's head: a soft disc of light that always faces you,
+  // growing slowly into the radiance of the universal form in chapter 11.
+  const haloTex = softDot(128); texes.push(haloTex);
+  const haloMat = new THREE.SpriteMaterial({ map: haloTex, color: new THREE.Color('#ffd27a').multiplyScalar(2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   mats.push(haloMat);
-  const halo = new THREE.Mesh(G(new THREE.SphereGeometry(1, 32, 20)), haloMat);
-  halo.position.set(0, 2.0, -0.2);
-  halo.castShadow = false; halo.receiveShadow = false;
+  const halo = new THREE.Sprite(haloMat);
+  halo.position.set(0, 2.0, -0.12);
   krishna.g.add(halo);
 
   // Dust motes drifting through the sunlight around the chariot.
@@ -403,6 +413,10 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
   let chapter = 1;
   let verse = 1;
   let cast: Cast | null = null;
+  let voice: SpeakingNow = { speaker: null, kind: null, mouth: 0 };
+  const viewer = new THREE.Vector3(6, 4, 8);
+  const kFace = new FaceDriver(3);
+  const aFace = new FaceDriver(7);
   let turn = 0;
   let snortIn = 6;
   // Gandiva for the cast: a recurved bow of dark wood with a gold grip, placed each frame.
@@ -501,6 +515,15 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
     sunDir,
     chariot,
     get cast() { return cast; },
+    setVoice(now) { voice = now; },
+    setViewer(pos) { viewer.copy(pos); },
+    heads(k, a) {
+      const kh = cast ? cast.krishna.head : krishna.head;
+      const ah = cast ? cast.arjuna.head : arjuna.head;
+      if (kh) kh.getWorldPosition(k); else k.set(0, 3.5, 0.6);
+      if (ah) ah.getWorldPosition(a); else a.set(0, 3.5, -0.5);
+      if (cast) { k.y += 0.1; a.y += 0.1; }
+    },
     setCast(c) {
       cast = c;
       halo.removeFromParent(); kLight.removeFromParent();
@@ -526,8 +549,8 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
       cosmic += (cTarget - cosmic) * Math.min(1, dt * 0.8);
       kLight.intensity = 0.4 + kGlow * 2.2 + cosmic * 6;
       aLight.intensity = aGlow * 1.6;
-      halo.scale.setScalar(0.6 + cosmic * (5 + (calm ? 0 : Math.sin(t * 0.8) * 0.4)));
-      haloMat.opacity = 0.04 + kGlow * 0.06 + cosmic * 0.3;
+      halo.scale.setScalar(0.9 + kGlow * 0.15 + cosmic * (9 + (calm ? 0 : Math.sin(t * 0.8) * 0.6)));
+      haloMat.opacity = 0.12 + kGlow * 0.12 + cosmic * 0.5;
       // Krishna's right hand lifts a little as he teaches
       krishna.armR.rotation.x = -kGlow * (0.9 + (calm ? 0 : Math.sin(t * 1.3) * 0.08));
       krishna.armL.rotation.x = -0.6; // holding the reins
@@ -539,6 +562,9 @@ export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTie
         cast.krishna.root.rotation.y = turn;
         cast.krishna.update(dt);
         cast.arjuna.update(dt);
+        const sorrow = (chapter === 1 && verse >= 28) || (chapter === 2 && verse <= 10);
+        kFace.update(cast.krishna, { mouth: voice.mouth, speaking: voice.speaker === 'K' && speaker === 'K', smile: 0.35, glanceAt: speaker === 'K' ? viewer : null, calm }, dt);
+        aFace.update(cast.arjuna, { mouth: voice.mouth, speaking: voice.speaker === 'A' && speaker === 'A', smile: sorrow ? 0 : 0.08, glanceAt: null, calm }, dt);
         placeBow();
         placeReins();
         if (!calm) {

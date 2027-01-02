@@ -12,10 +12,12 @@ export interface GitaVoicePrefs {
   rate: number;
   /** Krishna's lips move gently with the voice (3D scene). */
   lips: boolean;
+  /** Round 4: wind, the far armies, a soft tanpura and the conches (off = calm). */
+  ambience: boolean;
 }
 
 export const GITA_VOICE_KEY = 'skrim_gita_voice';
-export const DEFAULT_VOICE_PREFS: GitaVoicePrefs = { sanskrit: true, meaning: true, rate: 1, lips: true };
+export const DEFAULT_VOICE_PREFS: GitaVoicePrefs = { sanskrit: true, meaning: true, rate: 1, lips: true, ambience: true };
 export const RATES = [0.75, 1, 1.25] as const;
 
 export function readVoicePrefs(): GitaVoicePrefs {
@@ -27,6 +29,7 @@ export function readVoicePrefs(): GitaVoicePrefs {
       meaning: typeof raw.meaning === 'boolean' ? raw.meaning : true,
       rate: RATES.includes(raw.rate) ? raw.rate : 1,
       lips: typeof raw.lips === 'boolean' ? raw.lips : true,
+      ambience: typeof raw.ambience === 'boolean' ? raw.ambience : true,
     };
   } catch {
     return { ...DEFAULT_VOICE_PREFS };
