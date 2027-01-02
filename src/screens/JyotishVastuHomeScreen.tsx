@@ -7,6 +7,11 @@
  * the home can be marked (cut corners, L-shapes). A photo or PDF of the
  * floor or building plan can be shown behind the grid to trace over.
  *
+ * Round 3: pick a birth profile to also see whether the home suits that
+ * person: Moon sign and Lagna directions, the running period's direction,
+ * the name's direction, the main door against them, and desk and sleep tips.
+ * Worded as tradition, never as a verdict.
+ *
  * Privacy: the layout is kept on this phone only (localStorage). The plan
  * picture stays in memory on this screen, is never uploaded or saved, and no
  * AI reads it. The server scores the layout and forgets it.
@@ -15,8 +20,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Compass, ImagePlus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import {
-  checkHome, getTexts, getVastu,
-  type ExplainText, type HomeFindingRating, type HomeLayout, type HomeReading, type VastuDirection, type VastuGuide, type VastuZone,
+  checkHome, getTexts, getVastu, listProfiles, NAKSHATRA_NAMES, RASHI_NAMES,
+  type BirthProfile, type ExplainText, type GrahaId, type HomeFindingRating, type HomeFit, type HomeLayout, type HomeReading, type VastuDirection, type VastuGuide, type VastuZone,
 } from '../lib/jyotishApi';
 import { useJyotishLang } from '../hooks/useJyotishUi';
 import { cleanLayout, DIR_NAME, EIGHT_DIRS, EMPTY_HOME, GRID_ORDER, loadSavedHome, saveHome, toggleMissing, toggleRoom } from '../lib/vastu/homeGrid';
@@ -27,6 +32,10 @@ const KINDS: Array<[HomeLayout['kind'], string]> = [['flat', 'Flat or apartment'
 const RATING_WORD: Record<HomeFindingRating, string> = { good: 'Good', fine: 'Fine', avoid: 'Usually avoided', note: 'Note' };
 const RATING_CLS: Record<HomeFindingRating, string> = { good: 'text-emerald-300', fine: 'text-amber-200', avoid: 'text-rose-300', note: 'text-white/70' };
 const BAND_WORD: Record<HomeReading['band'], string> = { good: 'Good Vastu', fairly_good: 'Fairly good Vastu', mixed: 'Mixed Vastu', needs_care: 'Needs care' };
+
+const PLANET: Record<GrahaId, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
+const SOURCE_WORD: Record<string, string> = { moon: 'Moon sign', lagna: 'Lagna', name: 'name', mahadasha: 'running period', antardasha: 'sub-period' };
+const FIT_WORD: Record<HomeFit['band'], string> = { good: 'Traditionally a good fit', mixed: 'A mixed fit', less: 'Traditionally less supportive' };
 
 const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, '');
 
@@ -64,17 +73,23 @@ export default function JyotishVastuHomeScreen() {
   const [home, setHome] = useState<HomeLayout>(() => loadSavedHome() ?? EMPTY_HOME);
   const [box, setBox] = useState<VastuZone | null>(null);
   const [reading, setReading] = useState<HomeReading | null>(null);
+  const [fit, setFit] = useState<HomeFit | null>(null);
+  const [profiles, setProfiles] = useState<BirthProfile[]>([]);
+  const [who, setWho] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => { getVastu().then(setGuide).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    listProfiles().then((x) => { setProfiles(x.profiles); const s = x.profiles.find((p) => p.relation === 'self') ?? x.profiles[0]; if (s) setWho(s.id); }).catch(() => { /* the fit is optional */ });
+  }, []);
   useEffect(() => { saveHome(home); }, [home]);
   // A changed layout makes the old reading out of date.
-  useEffect(() => { setReading(null); }, [home]);
+  useEffect(() => { setReading(null); setFit(null); }, [home, who]);
 
   const baseTexts = useTexts(['vastu.home.intro', 'vastu.home.privacy']);
-  const readingTexts = useTexts(reading ? reading.keys : []);
+  const readingTexts = useTexts(reading ? [...reading.keys, ...(fit?.keys ?? [])] : []);
   const roomLabel = (id: string) => (guide?.rooms[id] ? shortLabel(guide.rooms[id].label) : id);
   const roomsPlaced = GRID_ORDER.reduce((n, z) => n + (home.cells[z]?.length ?? 0), 0);
 
@@ -82,8 +97,9 @@ export default function JyotishVastuHomeScreen() {
     setBusy(true);
     setError(null);
     try {
-      const r = await checkHome(cleanLayout(home));
-      setReading(r);
+      const r = await checkHome(cleanLayout(home), who || undefined);
+      setReading(r.home);
+      setFit(r.fit);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       setError((e as Error).message);
@@ -180,6 +196,21 @@ export default function JyotishVastuHomeScreen() {
           )}
         </section>
 
+        <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2" aria-label="For whom">
+          <h2 className="text-sm font-bold">5. Does it suit you? (optional)</h2>
+          {profiles.length ? (
+            <>
+              <p className="text-xs text-white/60">Pick a birth profile to see how this home lines up with that person's chart and name.</p>
+              <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="For whom" className="min-h-11 rounded-xl bg-white/5 border border-white/10 px-2 text-sm text-white [color-scheme:dark]">
+                <option value="">Just the home, no chart</option>
+                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </>
+          ) : (
+            <p className="text-xs text-white/60">Add a birth profile in Jyotish Mitra to also see whether the home suits you.</p>
+          )}
+        </section>
+
         {error && <p className="text-xs text-rose-300" role="alert">{error}</p>}
         <button type="button" disabled={busy || roomsPlaced === 0} onClick={run}
           className="min-h-12 rounded-2xl bg-neon-purple/40 font-bold disabled:opacity-40">
@@ -188,6 +219,7 @@ export default function JyotishVastuHomeScreen() {
 
         <div ref={resultRef}>
           {reading && <HomeResult reading={reading} texts={readingTexts} roomLabel={roomLabel} onMuhurat={() => navigate('/jyotish/muhurat')} />}
+          {reading && fit && <FitResult fit={fit} texts={readingTexts} />}
         </div>
       </div>
     </div>
@@ -348,6 +380,64 @@ function HomeResult({ reading, texts, roomLabel, onMuhurat }: { reading: HomeRea
       </ul>
       <p className="text-[11px] text-white/45">{texts['vastu.home.disclaimer']?.simple ?? 'Vastu is a tradition, not a science or a guarantee. For any building work, please ask a qualified consultant and an engineer.'}</p>
       <button type="button" onClick={onMuhurat} className="self-start min-h-10 px-3 rounded-full bg-white/5 text-xs">Find a good day to move in (Griha Pravesh)</button>
+    </section>
+  );
+}
+
+/** Round 3: how the home lines up with the person's chart and name. */
+function FitResult({ fit, texts }: { fit: HomeFit; texts: Record<string, ExplainText> }) {
+  const band = texts[`vastu.fit.band.${fit.band}`];
+  const line = (key: string, fallbackTitle: string) => (
+    <li key={key} className="rounded-xl bg-black/20 p-2 flex flex-col gap-1">
+      <p className="text-sm font-bold">{texts[key]?.title ?? fallbackTitle}</p>
+      {texts[key] && <p className="text-xs text-white/70">{texts[key].simple}</p>}
+    </li>
+  );
+  return (
+    <section className="mt-4 rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-3" aria-label="Does this home suit you?">
+      <p className="text-xs text-white/60">{texts['vastu.fit.intro']?.simple ?? 'Tradition links a person to the directions of their Moon sign, Lagna, running period and name.'}</p>
+      <div>
+        <p className="text-base font-bold">{band?.title ?? FIT_WORD[fit.band]}</p>
+        {band && <p className="text-xs text-white/70">{band.simple}</p>}
+      </div>
+      <div className="flex flex-wrap gap-1.5" aria-label="Your supportive directions">
+        {fit.supportive.map((s) => (
+          <span key={s.direction} className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs">
+            <b>{DIR_NAME[s.direction]}</b> · {s.from.map((f) => SOURCE_WORD[f]).join(', ')}
+          </span>
+        ))}
+      </div>
+      <p className="text-[11px] text-white/50">
+        Moon sign {RASHI_NAMES[fit.moon.rashi - 1]}{fit.lagna ? `, Lagna ${RASHI_NAMES[fit.lagna.rashi - 1]}` : ''}
+        {fit.name ? `, name star ${NAKSHATRA_NAMES[fit.name.nakshatra - 1]}${fit.name.approximate ? ' (approximate)' : ''}` : ''}
+        {fit.dasha ? `, running ${PLANET[fit.dasha.mahadasha]} period (${PLANET[fit.dasha.antardasha]} sub-period)` : ''}.
+      </p>
+      <ul className="flex flex-col gap-2">
+        {fit.door && line(`vastu.fit.door.${fit.door.match}`, `Main door facing ${DIR_NAME[fit.door.facing]}`)}
+        {fit.dasha && line(`vastu.fit.dasha.${fit.dasha.mahadasha}`, `${PLANET[fit.dasha.mahadasha]} period`)}
+        {fit.dashaZone && line(`vastu.fit.zone.${fit.dashaZone.state}`, `The ${DIR_NAME[fit.dashaZone.zone]} of your home`)}
+        {fit.name && line('vastu.fit.name', "Your name's direction")}
+        <li className="rounded-xl bg-black/20 p-2 flex flex-col gap-1">
+          <p className="text-sm font-bold">{texts['vastu.fit.tip.desk']?.title ?? 'Your desk'}: face {DIR_NAME[fit.tips.deskFacing]}</p>
+          {texts['vastu.fit.tip.desk'] && <p className="text-xs text-white/70">{texts['vastu.fit.tip.desk'].simple}</p>}
+        </li>
+        {line('vastu.fit.tip.sleep', 'Your sleep')}
+        {fit.aayadi && (
+          <li className="rounded-xl bg-black/20 p-2 flex flex-col gap-1">
+            <p className="text-sm font-bold">{texts['vastu.fit.aayadi.intro']?.title ?? 'Aayadi: the classical house measures'}</p>
+            {texts['vastu.fit.aayadi.intro'] && <p className="text-xs text-white/60">{texts['vastu.fit.aayadi.intro'].simple}</p>}
+            <p className="text-[11px] text-white/50">
+              Area {fit.aayadi.areaSqFt} sq ft · Aaya {fit.aayadi.aaya} · Vyaya {fit.aayadi.vyaya} · Yoni {fit.aayadi.yoni} · house star {NAKSHATRA_NAMES[fit.aayadi.houseNakshatra - 1]} · your star {NAKSHATRA_NAMES[fit.aayadi.ownerNakshatra - 1]} ({fit.aayadi.ownerFrom === 'name' ? 'from your name' : 'from your birth'})
+            </p>
+            {(['aaya', 'yoni', 'tara'] as const).map((k) => {
+              const ok = k === 'aaya' ? fit.aayadi!.aayaOk : k === 'yoni' ? fit.aayadi!.yoniOk : fit.aayadi!.taraOk;
+              const t = texts[`vastu.fit.aayadi.${k}.${ok ? 'ok' : 'low'}`];
+              return t ? <p key={k} className={`text-xs ${ok ? 'text-emerald-200/90' : 'text-amber-200/90'}`}><b>{t.title}:</b> {t.simple}</p> : null;
+            })}
+          </li>
+        )}
+      </ul>
+      <p className="text-[11px] text-white/45">{texts['vastu.fit.disclaimer']?.simple ?? 'This is a traditional reading, not a prediction.'}</p>
     </section>
   );
 }
