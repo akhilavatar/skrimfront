@@ -299,3 +299,9 @@ docker compose -f docker-compose.local.yml up --build
   numbers) or Roman, by rule; the choice is kept in `skrim_dharma_script` and defaults from the Jyotish language.
   `lib/dharma/i18n.ts` has hi/te/ta/kn drafts of the Yatra's labels, hidden until a code is added to
   `DHARMA_LIVE_LANGUAGES` (reviewers: localStorage `skrim_dharma_preview=1`). Stories and meanings are English only.
+- Speaking Krishna round 1 (voice): `lib/dharma/voice.ts` plays a verse with the phone's voices (Hindi voice reads the
+  Devanagari, Indian English the meaning), reporting each word (phone word events, or syllable-timed estimate) and
+  mouth openness. `voicePrefs.ts` (`skrim_gita_voice`: sanskrit/meaning/rate/lips, defaults all on, 1×).
+  `recitation.ts` + `public/dharma/recitation/` is the slot for a real reciter (manifest, `C/V.mp3` + `C/V.json`
+  word timings); empty today. `components/dharma/VerseVoice.tsx`: karaoke words in any script, Play verse/chapter
+  (screen stays on), speed, switches. `speakingBus.ts` tells the 3D scene who speaks and how open the mouth is.
