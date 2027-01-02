@@ -283,3 +283,5 @@ docker compose -f docker-compose.local.yml up --build
 - Content lives in `src/lib/dharma/` (yugas, stories, Gita verses), written in our own words with the source text named.
   Progress: `lib/dharma/api.ts` (`/dharma/progress`, item ids `story:`, `quiz:`, `gita:`), kept on the phone when offline.
 - Category `spirituality` (🪔) added to the category list, the create flow and the interest picker.
+- Round 2: `lib/dharma/stories/satya.ts` and `treta.ts` (7 + 11 chapters, three-question quiz each),
+  `components/dharma/ChapterReader.tsx` and `StoryScene.tsx` (signs, never faces of deities). Two right answers pass.
