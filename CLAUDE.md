@@ -295,3 +295,7 @@ docker compose -f docker-compose.local.yml up --build
 - Round 5: `lib/dharma/daily.ts` (verse of the day from the IST date, verse card text) and
   `components/dharma/DailyPanel.tsx` (verse of the day, kind streak line from `/dharma/progress` `streak`, satsang card
   that opens the voice room). Members can share a verse as a text post (tag `Gita`) in the World. No coins, no pushes.
+- Round 6: `lib/dharma/script.ts` `toScript` shows the Sanskrit in Devanagari, Telugu, Kannada, Tamil (superscript
+  numbers) or Roman, by rule; the choice is kept in `skrim_dharma_script` and defaults from the Jyotish language.
+  `lib/dharma/i18n.ts` has hi/te/ta/kn drafts of the Yatra's labels, hidden until a code is added to
+  `DHARMA_LIVE_LANGUAGES` (reviewers: localStorage `skrim_dharma_preview=1`). Stories and meanings are English only.
