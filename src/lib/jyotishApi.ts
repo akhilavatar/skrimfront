@@ -1305,12 +1305,14 @@ export function getLearnGroups(): Promise<LearnGroup[]> {
 }
 
 // ------------------------------------------------ Ask Jyotish Mitra (Jan 2027)
-export type AskAreaId = 'love' | 'marriage' | 'career' | 'money' | 'education' | 'health' | 'family' | 'travel' | 'business' | 'personal' | 'periods';
+export type AskAreaId = 'love' | 'marriage' | 'career' | 'money' | 'education' | 'health' | 'family' | 'travel' | 'business' | 'personal' | 'periods' | 'home';
 export type AskKind = 'reading' | 'when' | 'screen';
 export type AskCare = 'normal' | 'careful' | 'reframe';
 export type AskScreen =
   | 'horoscope_day' | 'horoscope_week' | 'horoscope_month' | 'year_ahead' | 'month_scores' | 'calendar' | 'dashas'
-  | 'match' | 'doshas' | 'muhurat' | 'prashna' | 'extras' | 'report';
+  | 'match' | 'doshas' | 'muhurat' | 'prashna' | 'extras' | 'report'
+  /** Home Vastu check (Jan 2027, round 5). */
+  | 'vastu_home';
 export interface AskQuestionInfo {
   id: string;
   area: AskAreaId;

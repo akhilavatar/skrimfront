@@ -19,6 +19,7 @@ import { OmIcon } from '../components/jyotish/OmIcon';
 import { DeepSections, deepContents, deepKeys, GRAHA_LABEL, loadDeep, ord, Section, SpanContext, Words, type DeepData } from '../components/jyotish/ReportDeep';
 import { monthName, YearAheadSection } from '../components/jyotish/YearAheadReport';
 import { PalmReportSection } from '../components/jyotish/PalmParts';
+import { hasSavedHome, VastuReportSection } from '../components/jyotish/VastuReportSection';
 import { reportSpans } from '../components/jyotish/reportSpans';
 import {
   formatDay, formatDegrees, formatMonthYear, getExtras, getFullReport, getJyotishLang, getLanguages, getReportSections, getTexts, setJyotishLang, vargaAsChart,
@@ -334,6 +335,8 @@ function ReportBody({ profile, r, texts, rtl, lang, more }: { profile: ReportPro
       <MoreSections s={more.sections} x={more.extras} texts={texts} />
 
       {profile.relation === 'self' && <PalmReportSection profileId={profile.id} lang={lang} Section={Section} />}
+
+      {hasSavedHome() && <VastuReportSection profileId={profile.id} lang={lang} Section={Section} />}
 
       <section className="report-section pt-4 flex flex-col gap-2">
         <Words k="report.closing" texts={texts} />
