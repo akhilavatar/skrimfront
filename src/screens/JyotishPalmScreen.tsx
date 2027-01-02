@@ -8,6 +8,11 @@
  * screen only and is never uploaded or saved. If the hand isn't found, or the
  * camera isn't available (for example a phone on a laptop's http address),
  * the basics are picked from a short quiz instead.
+ *
+ * Round P4: the heart, head and life lines (and the fate line when clear) are
+ * found on the same photo with plain image maths (palmLines.ts, no AI, nothing
+ * uploaded), so picking the hand is enough for a full reading. Any line can be
+ * checked or changed in the guided steps.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -19,12 +24,15 @@ import {
 } from '../lib/jyotishApi';
 import { useJyotishLang, useJyotishUi } from '../hooks/useJyotishUi';
 import type { HandFound } from '../lib/palmMeasure';
-import { Choice, HandPhoto, PalmLineQuiz, PalmReadingView } from '../components/jyotish/PalmParts';
+import type { FoundLines } from '../lib/palmLines';
+import { autoOf, Choice, FOUND_COLOR, FOUND_FIELDS, FoundLinesSvg, HandPhoto, PalmLineQuiz, PalmReadingView } from '../components/jyotish/PalmParts';
+import { photoMap } from '../components/jyotish/palmDrawings';
 
 type Step = 'loading' | 'not_self' | 'error' | 'start' | 'camera' | 'measuring' | 'basics' | 'lines' | 'reading';
 
 const SHAPE_LABEL: Record<string, string> = { earth: 'Earth hand', air: 'Air hand', fire: 'Fire hand', water: 'Water hand' };
 const FINGER_LABEL: Record<string, string> = { index_long: 'Index finger longer', equal: 'Index and ring about equal', ring_long: 'Ring finger longer' };
+const LINE_NAME: Record<string, string> = { heart: 'Heart line', head: 'Head line', life: 'Life line', fate: 'Fate line' };
 const THUMB_LABEL: Record<string, string> = { long: 'Long thumb', medium: 'Medium thumb', short: 'Short thumb' };
 
 /** Same rules as the server (palm.ts), so the app can show the result at once. */
@@ -45,6 +53,7 @@ export default function JyotishPalmScreen() {
   const [texts, setTexts] = useState<Record<string, ExplainText>>({});
   const [photo, setPhoto] = useState<string | null>(null);
   const [found, setFound] = useState<HandFound | null>(null);
+  const [lines, setLines] = useState<FoundLines | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -64,7 +73,7 @@ export default function JyotishPalmScreen() {
       if (!p || p.relation !== 'self') { setStep('not_self'); return; }
       const [saved, t] = await Promise.all([
         getPalm(id),
-        getTexts(['palm.intro', 'palm.privacy', 'palm.disclaimer', 'palm.life_note', ...Object.entries(PALM_OPTIONS).flatMap(([f, vs]) => vs.map((v) => `palm.${f}.${v}`)), ...['nature', 'mind', 'love', 'work', 'energy'].map((s) => `palm.section.${s}`)], lang).catch(() => ({})),
+        getTexts(['palm.intro', 'palm.privacy', 'palm.disclaimer', 'palm.life_note', ...Object.entries(PALM_OPTIONS).flatMap(([f, vs]) => vs.map((v) => `palm.${f}.${v}`)), ...['nature', 'mind', 'love', 'work', 'energy'].map((s) => `palm.section.${s}`), ...['life', 'head', 'heart', 'fate', 'sun', 'marriage'].map((f) => `palm.general.${f}`)], lang).catch(() => ({})),
       ]);
       if (!live) return;
       setTexts(t);
@@ -88,16 +97,29 @@ export default function JyotishPalmScreen() {
       const f = await findHand(img);
       if (!f) {
         setFound(null);
+        setLines(null);
         setNote(ui('ui.palm.not_found', "We couldn't find a hand in this photo. Try again with your open palm filling the frame, or pick the basics below."));
-        setAnswers((a) => ({ ...a, source: 'quiz', measures: null }));
+        setAnswers((a) => ({ ...a, source: 'quiz', measures: null, auto: [] }));
       } else {
         setFound(f);
-        setAnswers((a) => ({ ...a, source: 'photo', measures: f.measures, shape: shapeOf(f.measures), fingers: fingersOf(f.measures), hand: f.side ?? a.hand }));
+        // The main lines, found on the same photo in memory; a line that isn't clear stays empty.
+        let fl: FoundLines = {};
+        try {
+          const { findPalmLinesInImage } = await import('../lib/palmLines');
+          fl = findPalmLinesInImage(img, f.points);
+        } catch { /* the user picks the lines instead */ }
+        setLines(fl);
+        setAnswers((a) => {
+          const next: PalmAnswers = { ...a, source: 'photo', measures: f.measures, shape: shapeOf(f.measures), fingers: fingersOf(f.measures), hand: f.side ?? a.hand };
+          for (const k of FOUND_FIELDS) (next as unknown as Record<string, string | null>)[k] = fl[k]?.value ?? null;
+          return { ...next, auto: autoOf(next, fl) };
+        });
       }
     } catch {
       setFound(null);
+      setLines(null);
       setNote(ui('ui.palm.engine_failed', "The hand finder couldn't start on this phone. You can pick the basics below instead."));
-      setAnswers((a) => ({ ...a, source: 'quiz', measures: null }));
+      setAnswers((a) => ({ ...a, source: 'quiz', measures: null, auto: [] }));
     }
     setStep('basics');
   };
@@ -125,6 +147,7 @@ export default function JyotishPalmScreen() {
 
   const restart = () => {
     setFound(null);
+    setLines(null);
     setPhoto((old) => { if (old) URL.revokeObjectURL(old); return null; });
     setStep('start');
   };
@@ -163,7 +186,7 @@ export default function JyotishPalmScreen() {
               <ImagePlus className="w-5 h-5" aria-hidden />{ui('ui.palm.gallery', 'Choose a photo from my gallery')}
               <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) fromFile(f); e.target.value = ''; }} />
             </label>
-            <button type="button" onClick={() => { setAnswers((a) => ({ ...a, source: 'quiz', measures: null })); setStep('basics'); }} className="min-h-11 text-sm text-white/70 underline">
+            <button type="button" onClick={() => { setAnswers((a) => ({ ...a, source: 'quiz', measures: null, auto: [] })); setStep('basics'); }} className="min-h-11 text-sm text-white/70 underline">
               {ui('ui.palm.no_photo', 'Skip the photo and answer a short quiz')}
             </button>
           </>
@@ -177,22 +200,48 @@ export default function JyotishPalmScreen() {
 
         {step === 'basics' && (
           <>
-            {photo && <HandPhoto url={photo} found={found} />}
+            {photo && (
+              <HandPhoto url={photo} found={lines && Object.values(lines).some((l) => l?.value) ? null : found}>
+                {found && lines && <FoundLinesSvg lines={lines} map={photoMap(found.points)} />}
+              </HandPhoto>
+            )}
             {found && <p className="text-xs text-white/60">{ui('ui.palm.measured', 'Measured on your phone. Change anything that looks wrong.')}</p>}
+            {found && lines && (
+              <ul className="text-xs rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
+                {FOUND_FIELDS.map((f) => (
+                  <li key={f} className="flex items-center gap-2">
+                    <span className="w-3 h-1 rounded-full shrink-0" style={{ background: lines[f]?.value ? FOUND_COLOR[f] : 'rgba(255,255,255,0.2)' }} aria-hidden />
+                    <span className="font-bold">{ui(`ui.palm.line.${f}`, LINE_NAME[f])}:</span>
+                    <span className="text-white/70">{lines[f]?.value ? (say(`palm.${f}.${lines[f]!.value}`)?.title ?? lines[f]!.value!.replace(/_/g, ' ')) : ui('ui.palm.line_not_clear', 'not clear, general meaning for now')}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <Choice label={ui('ui.palm.which_hand', 'Which hand is this?')} value={answers.hand} options={['right', 'left']} labels={{ right: ui('ui.palm.right', 'Right hand'), left: ui('ui.palm.left', 'Left hand') }} onPick={(v) => setAnswers((a) => ({ ...a, hand: v as PalmAnswers['hand'] }))} />
             <Choice label={ui('ui.palm.shape_q', 'Hand type')} hint={found ? undefined : ui('ui.palm.shape_hint', 'Square or long palm, short or long fingers.')} value={answers.shape} options={[...PALM_OPTIONS.shape]} labels={Object.fromEntries(PALM_OPTIONS.shape.map((v) => [v, say(`palm.shape.${v}`)?.title ?? SHAPE_LABEL[v]]))} onPick={(v) => setAnswers((a) => ({ ...a, shape: v as PalmAnswers['shape'] }))} />
             <Choice label={ui('ui.palm.fingers_q', 'Index and ring fingers')} value={answers.fingers} options={[...PALM_OPTIONS.fingers]} labels={Object.fromEntries(PALM_OPTIONS.fingers.map((v) => [v, say(`palm.fingers.${v}`)?.title ?? FINGER_LABEL[v]]))} onPick={(v) => setAnswers((a) => ({ ...a, fingers: v as PalmAnswers['fingers'] }))} />
             <Choice label={ui('ui.palm.thumb_q', 'Thumb (held against the index finger, where does its tip reach?)')} value={answers.thumb} options={[...PALM_OPTIONS.thumb]} labels={Object.fromEntries(PALM_OPTIONS.thumb.map((v) => [v, say(`palm.thumb.${v}`)?.title ?? THUMB_LABEL[v]]))} onPick={(v) => setAnswers((a) => ({ ...a, thumb: v as PalmAnswers['thumb'] }))} />
             {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-            <button type="button" disabled={saving || !answers.shape} onClick={() => void save(answers, 'lines')} className="min-h-12 rounded-2xl bg-gradient-to-r from-neon-purple/40 to-neon-blue/30 border border-neon-blue/30 text-sm font-bold disabled:opacity-50">
-              {saving ? ui('ui.palm.saving', 'Saving…') : ui('ui.palm.next_lines', 'Next: your palm lines')}
-            </button>
+            {found ? (
+              <>
+                <button type="button" disabled={saving || !answers.shape} onClick={() => void save({ ...answers, auto: autoOf(answers, lines) }, 'reading')} className="min-h-12 rounded-2xl bg-gradient-to-r from-neon-purple/40 to-neon-blue/30 border border-neon-blue/30 text-sm font-bold disabled:opacity-50">
+                  {saving ? ui('ui.palm.saving', 'Saving…') : ui('ui.palm.see_reading', 'See my palm reading')}
+                </button>
+                <button type="button" disabled={saving || !answers.shape} onClick={() => void save({ ...answers, auto: autoOf(answers, lines) }, 'lines')} className="min-h-11 rounded-2xl bg-white/[0.06] border border-white/15 text-sm font-bold disabled:opacity-50">
+                  {ui('ui.palm.check_lines', 'Check or change my palm lines')}
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={saving || !answers.shape} onClick={() => void save(answers, 'lines')} className="min-h-12 rounded-2xl bg-gradient-to-r from-neon-purple/40 to-neon-blue/30 border border-neon-blue/30 text-sm font-bold disabled:opacity-50">
+                {saving ? ui('ui.palm.saving', 'Saving…') : ui('ui.palm.next_lines', 'Next: your palm lines')}
+              </button>
+            )}
             <button type="button" onClick={restart} className="min-h-11 text-sm text-white/70 flex items-center justify-center gap-1"><RotateCcw className="w-4 h-4" aria-hidden />{ui('ui.palm.retake', 'Start again')}</button>
           </>
         )}
 
         {step === 'lines' && (
-          <PalmLineQuiz photo={photo} found={found} answers={answers} say={say} saving={saving} error={error}
+          <PalmLineQuiz photo={photo} found={found} lines={lines} answers={answers} say={say} saving={saving} error={error}
             onDone={(next) => void save(next, 'reading')} onBack={() => setStep('basics')} />
         )}
 
