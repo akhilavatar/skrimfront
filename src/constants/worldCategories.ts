@@ -14,6 +14,7 @@ export const WORLD_CATEGORY_META: Record<string, { label: string; emoji: string 
   movies: { label: "Movies", emoji: "🎬" },
   nature: { label: "Nature", emoji: "🌿" },
   science: { label: "Science", emoji: "🔬" },
+  spirituality: { label: "Spirituality", emoji: "🪔" },
 };
 
 /**
@@ -36,6 +37,7 @@ export const WORLD_CATEGORIES: { id: string; label: string; emoji: string; atmos
   { id: "lifestyle", label: "Lifestyle", emoji: "☕", atmosphere: "rose" },
   { id: "nature", label: "Nature", emoji: "🌿", atmosphere: "forest" },
   { id: "science", label: "Science", emoji: "🔬", atmosphere: "ocean" },
+  { id: "spirituality", label: "Spirituality", emoji: "🪔", atmosphere: "solar" },
 ];
 
 export function worldCategoryMeta(category: string | null | undefined): { label: string; emoji: string } | null {

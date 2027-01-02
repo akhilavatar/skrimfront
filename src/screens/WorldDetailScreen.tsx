@@ -23,6 +23,8 @@ import { createPortal } from "react-dom";
 import { useAuthStore } from "../store/authStore";
 import { friendlyError } from "../lib/friendlyError";
 import { JoinRequestsSheet } from "../components/worlds/JoinRequestsSheet";
+// Sanatana Dharma round 1: the Yuga Yatra layer, loaded only when opened.
+const YugaYatra = React.lazy(() => import("../components/dharma/YugaYatra"));
 
 export default function WorldDetailScreen() {
   const { id } = useParams();
@@ -77,6 +79,14 @@ export default function WorldDetailScreen() {
     : PRESET_ATMOSPHERES.slate;
 
   const [activeTab, setActiveTab] = useState("world");
+  // Sanatana Dharma round 1: ?yatra=1 opens the Yuga Yatra over this page, so
+  // the phone's back button closes it.
+  const yatraOpen = new URLSearchParams(location.search).get("yatra") === "1";
+  const openYatra = () => navigate(`${location.pathname}?yatra=1`, { state: { yatraPushed: true } });
+  const closeYatra = () => {
+    if ((location.state as { yatraPushed?: boolean } | null)?.yatraPushed) navigate(-1);
+    else navigate(location.pathname, { replace: true });
+  };
   const [bellActive, setBellActive] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -737,6 +747,7 @@ export default function WorldDetailScreen() {
                 onPosts={() => document.getElementById('world-tab-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                 onMembers={() => setActiveTab("members")}
                 onAbout={() => setActiveTab("about")}
+                onYatra={world.experience === "dharma" ? openYatra : undefined}
               />
               <div id="world-tab-content">
                 <WorldTab world={world} colors={colors} joined={joined} level={level} role={role} />
@@ -752,6 +763,12 @@ export default function WorldDetailScreen() {
         </AnimatePresence>
       </div>
       </>)}
+
+      {world.experience === "dharma" && yatraOpen && (
+        <React.Suspense fallback={null}>
+          <YugaYatra worldName={world.name} onClose={closeYatra} />
+        </React.Suspense>
+      )}
 
       {showReport && <ReportWorldSheet worldId={world.id} worldName={world.name} onClose={() => setShowReport(false)} />}
 

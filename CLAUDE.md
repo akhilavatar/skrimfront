@@ -275,3 +275,11 @@ docker compose -f docker-compose.local.yml up --build
   marked Together only; `together.ts` soloPackOf/packsFor). Together shows it as one line with Change, no grid.
 - Truth or Dare rooms (Jan 2027): lobby has `components/truthdare/RoomQuestions.tsx` (write your own for the room,
   `roomQuestions` in partyApi); a dealt written prompt (`game.promptWritten`) shows "Written by a player · Report".
+
+## Sanatana Dharma world (Jan 2027)
+- The official World `skrim-sanatana-dharma` comes with `experience: 'dharma'` from the server. Only then does
+  `WorldLobby3D` draw the Yuga Yatra temple gate (`onYatra`), and `WorldDetailScreen` opens
+  `components/dharma/YugaYatra.tsx` as a full-page layer on `?yatra=1` (back button closes it). No new route or screen.
+- Content lives in `src/lib/dharma/` (yugas, stories, Gita verses), written in our own words with the source text named.
+  Progress: `lib/dharma/api.ts` (`/dharma/progress`, item ids `story:`, `quiz:`, `gita:`), kept on the phone when offline.
+- Category `spirituality` (🪔) added to the category list, the create flow and the interest picker.

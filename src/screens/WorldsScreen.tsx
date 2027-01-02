@@ -917,6 +917,7 @@ function InterestPicker({ onComplete }: { onComplete: () => void }) {
     { id: "business", label: "Business", emoji: "💼" },
     { id: "nature", label: "Nature", emoji: "🌿" },
     { id: "science", label: "Science", emoji: "🔬" },
+    { id: "spirituality", label: "Spirituality", emoji: "🪔" },
   ];
 
   const [selected, setSelected] = useState<string[]>([]);

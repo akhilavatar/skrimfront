@@ -11,13 +11,17 @@
  * a campfire, a round table or a stage to match its format, glowing with
  * little figures when live; the owner's look (plaza, garden, night) changes
  * the ground. No photos are drawn. (The file keeps its old name.)
+ *
+ * Sanatana Dharma round 1: a World with a built-in experience (only the
+ * official Sanatana Dharma World today) gets a fifth place, the Yuga Yatra
+ * temple gate, and a matching button under the view.
  */
 import React, { useId, useState } from 'react';
 import { useVoiceRoomStore } from '../../store/voiceRoomStore';
 import { reducedMotion } from '../../lib/threeD';
 import { DepthCard, DepthDefs, depthFilter, PickButtons } from '../depth';
 
-type LobbyPlace = 'voice' | 'posts' | 'members' | 'about';
+type LobbyPlace = 'voice' | 'posts' | 'members' | 'about' | 'yatra';
 type LobbyTheme = 'plaza' | 'garden' | 'night';
 const W = 400;
 const H = 250;
@@ -26,14 +30,16 @@ const PX = 200;
 const PY = 140;
 const HW = 170;
 const HH = 78;
-const SPOTS: Record<LobbyPlace, [number, number]> = { voice: [200, 104], posts: [96, 142], members: [304, 142], about: [200, 188] };
+const SPOTS: Record<LobbyPlace, [number, number]> = { voice: [200, 104], posts: [96, 142], members: [304, 142], about: [200, 188], yatra: [296, 92] };
+/** With the Yuga Yatra gate, the members circle steps down a little to make room. */
+const MEMBERS_WITH_GATE: [number, number] = [312, 156];
 const GROUND: Record<LobbyTheme, [string, string, string]> = {
   plaza: ['#6b6a83', '#4b4a63', '#2e2d40'],
   garden: ['#3f8f4f', '#2f6e3c', '#1d4426'],
   night: ['#2a2b55', '#1c1d3d', '#0f1026'],
 };
 
-export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMembers, onAbout }: {
+export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMembers, onAbout, onYatra }: {
   world: { id: string; name: string; members?: number; lobbyTheme?: string | null };
   colors: string[];
   joined: boolean;
@@ -41,6 +47,8 @@ export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMember
   onPosts: () => void;
   onMembers: () => void;
   onAbout: () => void;
+  /** Sanatana Dharma round 1: opens the Yuga Yatra. The gate shows only when this is given. */
+  onYatra?: () => void;
 }) {
   const fid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [still] = useState(() => reducedMotion());
@@ -59,10 +67,12 @@ export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMember
     if (p === 'voice') { if (joined) onVoice(); else onAbout(); }
     else if (p === 'posts') onPosts();
     else if (p === 'members') onMembers();
+    else if (p === 'yatra') onYatra?.();
     else onAbout();
   };
+  const spot = (p: LobbyPlace): [number, number] => (p === 'members' && onYatra ? MEMBERS_WITH_GATE : SPOTS[p]);
   const place = (p: LobbyPlace, label: string, body: React.ReactNode) => {
-    const [x, y] = SPOTS[p];
+    const [x, y] = spot(p);
     return (
       <g
         role="button"
@@ -86,7 +96,7 @@ export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMember
     <div className="mb-4 flex flex-col gap-2">
       <DepthCard maxDeg={7} radius={24} askButton={false} ariaLabel={`${world.name} lobby`}>
         <div className="rounded-3xl overflow-hidden border border-white/10" style={{ background: theme === 'night' ? '#03020c' : `radial-gradient(ellipse at 50% 30%, ${c0}33, #0b0a1c 70%)` }}>
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block select-none" role="group" aria-label={`${world.name} lobby. Voice room${live ? `, live with ${inRoom} ${inRoom === 1 ? 'person' : 'people'}` : ''}, posts board, members circle with ${(world.members ?? 0).toLocaleString()} members, and About stone.`}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block select-none" role="group" aria-label={`${world.name} lobby. Voice room${live ? `, live with ${inRoom} ${inRoom === 1 ? 'person' : 'people'}` : ''}, posts board, members circle with ${(world.members ?? 0).toLocaleString()} members, and About stone${onYatra ? ', and the Yuga Yatra temple gate' : ''}.`}>
             <DepthDefs id={fid} />
             {theme === 'night' && Array.from({ length: 26 }, (_, i) => <circle key={i} cx={(i * 97) % W} cy={(i * 53) % 80 + 6} r={i % 3 ? 0.9 : 1.5} fill="#fff" fillOpacity={0.7} />)}
             {/* Floating plaza: shadow, side, top */}
@@ -159,10 +169,25 @@ export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMember
               <g>
                 {Array.from({ length: 8 }, (_, i) => {
                   const a = (i / 8) * Math.PI * 2;
-                  return <circle key={i} cx={SPOTS.members[0] + Math.cos(a) * 18} cy={SPOTS.members[1] - 4 + Math.sin(a) * 7} r={4.5} fill={i % 2 ? c0 : c1} filter={depthFilter(fid, 'shadow')} />;
+                  return <circle key={i} cx={spot('members')[0] + Math.cos(a) * 18} cy={spot('members')[1] - 4 + Math.sin(a) * 7} r={4.5} fill={i % 2 ? c0 : c1} filter={depthFilter(fid, 'shadow')} />;
                 })}
               </g>
             ))}
+            {/* Yuga Yatra temple gate (Sanatana Dharma round 1) */}
+            {onYatra && (() => {
+              const [gx, gy] = SPOTS.yatra;
+              return place('yatra', 'Yuga Yatra', (
+                <g filter={depthFilter(fid, 'shadow')}>
+                  <circle cx={gx} cy={gy - 6} r={26} fill="#FFB800" fillOpacity={0.18} filter={depthFilter(fid, 'glow')} />
+                  <rect x={gx - 20} y={gy - 8} width={40} height={20} rx={2} fill="#b45309" />
+                  <path d={`M${gx - 17} ${gy - 8} L${gx - 13} ${gy - 18} L${gx + 13} ${gy - 18} L${gx + 17} ${gy - 8} Z`} fill="#d97706" />
+                  <path d={`M${gx - 12} ${gy - 18} L${gx - 9} ${gy - 27} L${gx + 9} ${gy - 27} L${gx + 12} ${gy - 18} Z`} fill="#f59e0b" />
+                  <path d={`M${gx - 8} ${gy - 27} L${gx - 5} ${gy - 34} L${gx + 5} ${gy - 34} L${gx + 8} ${gy - 27} Z`} fill="#fbbf24" />
+                  <circle cx={gx} cy={gy - 37} r={3} fill="#fde68a" />
+                  <path d={`M${gx - 7} ${gy + 12} L${gx - 7} ${gy} Q${gx} ${gy - 9} ${gx + 7} ${gy} L${gx + 7} ${gy + 12} Z`} fill="#fde68a" filter={depthFilter(fid, 'glow')} />
+                </g>
+              ));
+            })()}
             {/* About stone */}
             {place('about', 'About', (
               <g filter={depthFilter(fid, 'shadow')}>
@@ -181,6 +206,7 @@ export function WorldLobby3D({ world, colors, joined, onVoice, onPosts, onMember
           { id: 'posts', label: 'Posts' },
           { id: 'members', label: 'Members' },
           { id: 'about', label: 'About' },
+          ...(onYatra ? [{ id: 'yatra', label: 'Yuga Yatra' }] : []),
         ]}
         onPick={(id) => pick(id as LobbyPlace)}
       />
