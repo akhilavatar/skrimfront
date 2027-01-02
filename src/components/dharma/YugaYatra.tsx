@@ -18,6 +18,8 @@ import { ChapterReader } from './ChapterReader';
 import { GitaChapterList, GitaChapterReader } from './GitaReader';
 import { SatsangCard, StreakLine, VerseOfDay } from './DailyPanel';
 import { createWorldPost } from '../../lib/worldPostsApi';
+import { useDharmaT, useSanskritScript } from '../../lib/dharma/i18n';
+import { toScript } from '../../lib/dharma/script';
 import { GITA_CHAPTERS, GITA_TOTAL_VERSES } from '../../lib/dharma/gita/chapters';
 import { YUGAS, YUGA_BY_ID, yugaYears, MAHA_YUGA_YEARS } from '../../lib/dharma/yugas';
 import { STORIES, storyItemId, quizItemId } from '../../lib/dharma/stories';
@@ -44,6 +46,8 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
   const [progress, setProgress] = useState<DharmaProgress>({ done: [] });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const t = useDharmaT();
+  const [script] = useSanskritScript();
   const done = useMemo(() => new Set(progress.done), [progress.done]);
 
   useEffect(() => {
@@ -91,8 +95,8 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
     return out;
   }, [done]);
 
-  const title = view.kind === 'home' ? 'Yuga Yatra'
-    : view.kind === 'gita' ? 'Bhagavad Gita'
+  const title = view.kind === 'home' ? t('yatra')
+    : view.kind === 'gita' ? t('gita')
     : view.kind === 'gitaChapter' ? `Gita · Chapter ${view.chapter}`
     : YUGA_BY_ID[view.yuga].name;
   const gitaRead = useMemo(() => progress.done.filter((id) => id.startsWith('gita:')).length, [progress.done]);
@@ -115,7 +119,7 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
         {view.kind === 'home' && (
           <div className="flex flex-col gap-5">
             <div>
-              <p className="text-sm text-white/75">Walk through the four ages of time, from the age of truth to our own, and hear the stories that happened in each.</p>
+              <p className="text-sm text-white/75">{t('intro')}</p>
               {loadError && <p className="mt-2 text-xs text-amber-300" role="status">{loadError} Your reading still counts on this phone.</p>}
               <div className="mt-2"><StreakLine streak={progress.streak} /></div>
             </div>
@@ -124,17 +128,17 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
             <button type="button" onClick={() => setView({ kind: 'gita' })} className="text-left rounded-3xl border border-amber-300/30 p-4 flex items-center gap-4" style={{ background: 'linear-gradient(135deg, #f9731633, #1b1538)' }}>
               <span className="text-3xl" aria-hidden="true">🦚</span>
               <span className="flex-1">
-                <span className="block font-black">Bhagavad Gita</span>
-                <span className="block text-xs text-white/70">Sit with Krishna and Arjuna on the chariot, verse by verse. {GITA_CHAPTERS.length} chapters · {gitaRead}/{GITA_TOTAL_VERSES} verses read</span>
+                <span className="block font-black">{t('gita')}</span>
+                <span className="block text-xs text-white/70">{t('gita_blurb')} {GITA_CHAPTERS.length} chapters · {gitaRead}/{GITA_TOTAL_VERSES} verses read</span>
               </span>
             </button>
             <SatsangCard onOpenVoice={joined && onOpenVoice ? () => { onClose(); onOpenVoice(); } : undefined} />
             <p className="text-xs text-white/60">The four yugas together make one Maha Yuga of {yugaYears(MAHA_YUGA_YEARS)} years, as the Vishnu Purana counts it.</p>
             <section className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/70 flex flex-col gap-2">
-              <h2 className="text-sm font-bold text-white">About these stories</h2>
+              <h2 className="text-sm font-bold text-white">{t('about_stories')}</h2>
               <p>Every chapter is retold in our own words from the old text named on it. Families and traditions tell some stories differently, and place a few of them in different yugas. Where they differ, we say which text we follow.</p>
               {!confirmReset ? (
-                <button type="button" onClick={() => setConfirmReset(true)} className="self-start min-h-9 px-3 rounded-full border border-white/15 text-white/80">Start the journey over</button>
+                <button type="button" onClick={() => setConfirmReset(true)} className="self-start min-h-9 px-3 rounded-full border border-white/15 text-white/80">{t('start_over')}</button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <span>This clears every chapter, quiz and verse you've finished.</span>
@@ -152,7 +156,7 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
           return (
             <div className="flex flex-col gap-5">
               <div className="rounded-3xl p-5 border border-white/10" style={{ background: `linear-gradient(135deg, ${y.colors[0]}40, #07050d 75%)` }}>
-                <p className="text-2xl font-black" lang="sa">{y.sanskrit}</p>
+                <p className="text-2xl font-black" lang="sa">{script === 'latn' ? y.name : toScript(y.sanskrit, script)}</p>
                 <p className="text-sm text-white/80">{y.tagline}</p>
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
                   <div><dt className="text-white/60">Length</dt><dd className="font-bold">{yugaYears(y.years)} years</dd></div>
@@ -166,7 +170,7 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
                 <p className="text-xs text-white/50">As told in the Vishnu Purana and the Bhagavata Purana.</p>
               </div>
               <section aria-label={`Stories of ${y.name}`} className="flex flex-col gap-2">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-white/70">Stories · {perYuga[y.id].done}/{list.length}</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider text-white/70">{t('stories')} · {perYuga[y.id].done}/{list.length}</h2>
                 {list.length === 0 && <p className="text-sm text-white/60">The stories of this age are on their way.</p>}
                 {list.map((c, i) => {
                   const read = done.has(storyItemId(y.id, c.id));

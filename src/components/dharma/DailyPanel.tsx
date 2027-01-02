@@ -12,7 +12,8 @@ import { verseOfDay, verseCardText } from '../../lib/dharma/daily';
 import { loadGitaChapter } from '../../lib/dharma/gita';
 import type { GitaVerse } from '../../lib/dharma/gita/types';
 import type { DharmaStreak } from '../../lib/dharma/api';
-import { toIast } from '../../lib/dharma/script';
+import { toIast, toScript } from '../../lib/dharma/script';
+import { useDharmaT, useSanskritScript } from '../../lib/dharma/i18n';
 
 export function StreakLine({ streak }: { streak?: DharmaStreak }) {
   if (!streak) return null;
@@ -38,6 +39,8 @@ export function VerseOfDay({ onOpen, onShare }: {
   const today = verseOfDay();
   const [v, setV] = useState<GitaVerse | null>(null);
   const [shareState, setShareState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const [script] = useSanskritScript();
+  const t = useDharmaT();
   useEffect(() => {
     let alive = true;
     loadGitaChapter(today.chapter).then((vs) => { if (alive) setV(vs[today.verse - 1] ?? null); }).catch(() => {});
@@ -46,17 +49,17 @@ export function VerseOfDay({ onOpen, onShare }: {
 
   return (
     <section aria-label="Verse of the day" className="rounded-3xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2">
-      <p className="text-xs font-bold uppercase tracking-wider text-amber-200">Verse of the day · {today.chapter}.{today.verse}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-amber-200">{t('verse_of_day')} · {today.chapter}.{today.verse}</p>
       {v ? (
         <>
-          <p lang="sa" className="text-base font-semibold text-amber-50">{v.sa[0]}{v.sa.length > 1 ? ' …' : ''}</p>
-          <p lang="sa-Latn" className="text-xs italic text-white/55">{toIast(v.sa[0])}</p>
+          <p lang="sa" className="text-base font-semibold text-amber-50">{toScript(v.sa[0], script)}{v.sa.length > 1 ? ' …' : ''}</p>
+          {script !== 'latn' && <p lang="sa-Latn" className="text-xs italic text-white/55">{toIast(v.sa[0])}</p>}
           <p className="text-sm text-white/85">{v.en}</p>
         </>
       ) : <p className="text-sm text-white/60">Opening today’s verse…</p>}
       <div className="flex flex-wrap gap-2 mt-1">
         <button type="button" onClick={() => onOpen(today.chapter, today.verse)} className="min-h-10 px-4 rounded-full bg-amber-300 text-black text-sm font-bold flex items-center gap-1">
-          <BookOpen className="w-4 h-4" /> Read in the Gita
+          <BookOpen className="w-4 h-4" /> {t('read_in_gita')}
         </button>
         {onShare && v && (
           <button
@@ -69,7 +72,7 @@ export function VerseOfDay({ onOpen, onShare }: {
             className="min-h-10 px-4 rounded-full border border-white/15 text-sm flex items-center gap-1"
           >
             <Share2 className="w-4 h-4" />
-            {shareState === 'sent' ? 'Shared to the World' : shareState === 'sending' ? 'Sharing…' : shareState === 'failed' ? 'Couldn’t share. Try again' : 'Share to the World'}
+            {shareState === 'sent' ? 'Shared to the World' : shareState === 'sending' ? 'Sharing…' : shareState === 'failed' ? 'Couldn’t share. Try again' : t('share')}
           </button>
         )}
       </div>
@@ -78,12 +81,13 @@ export function VerseOfDay({ onOpen, onShare }: {
 }
 
 export function SatsangCard({ onOpenVoice }: { onOpenVoice?: () => void }) {
+  const t = useDharmaT();
   return (
     <section aria-label="Gita satsang" className="rounded-3xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2">
-      <p className="text-sm font-bold">Gita satsang</p>
+      <p className="text-sm font-bold">{t('satsang')}</p>
       <p className="text-xs text-white/70">A suggestion for this World: gather in the voice room on Sunday evenings, read one chapter together and talk about what it means to each of you.</p>
       {onOpenVoice
-        ? <button type="button" onClick={onOpenVoice} className="self-start min-h-10 px-4 rounded-full border border-white/15 text-sm flex items-center gap-1"><Mic className="w-4 h-4" /> Go to the voice room</button>
+        ? <button type="button" onClick={onOpenVoice} className="self-start min-h-10 px-4 rounded-full border border-white/15 text-sm flex items-center gap-1"><Mic className="w-4 h-4" /> {t('voice_room')}</button>
         : <p className="text-xs text-white/50">Join this World to use its voice room.</p>}
     </section>
   );

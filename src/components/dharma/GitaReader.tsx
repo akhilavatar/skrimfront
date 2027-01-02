@@ -11,12 +11,27 @@ import { verseCardText } from '../../lib/dharma/daily';
 import { GITA_CHAPTERS, GITA_TOTAL_VERSES, gitaItemId } from '../../lib/dharma/gita/chapters';
 import { loadGitaChapter } from '../../lib/dharma/gita';
 import { SPEAKER_NAME, type GitaVerse } from '../../lib/dharma/gita/types';
-import { toIast } from '../../lib/dharma/script';
+import { toIast, toScript, SCRIPTS, type SanskritScript } from '../../lib/dharma/script';
+import { useDharmaT, useSanskritScript } from '../../lib/dharma/i18n';
 import { can3D, prefers3D, setPrefers3D } from '../../lib/threeD';
 import { GitaChariot25D } from './GitaChariot25D';
 
 const GitaChariot3D = React.lazy(() => import('./GitaChariot3D'));
 export const GITA_3D_KEY = 'skrim_gita_3d';
+
+/** Round 6: which script the Sanskrit shows in. */
+export function ScriptPicker({ value, onChange, label }: { value: SanskritScript; onChange: (s: SanskritScript) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] text-white/55 mr-1">{label}</span>
+      {SCRIPTS.map((s) => (
+        <button key={s.id} type="button" role="radio" aria-checked={value === s.id} onClick={() => onChange(s.id)} className={`min-h-8 px-2.5 rounded-full text-xs border ${value === s.id ? 'bg-amber-300 text-black border-amber-300 font-bold' : 'border-white/15 text-white/80'}`}>
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function GitaChapterList({ done, onOpen }: { done: Set<string>; onOpen: (chapter: number) => void }) {
   const read = (c: number, n: number) => Array.from({ length: n }, (_, i) => gitaItemId(c, i + 1)).filter((id) => done.has(id)).length;
@@ -65,6 +80,8 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
   const [want3D, setWant3D] = useState(() => canDo3D && prefers3D(GITA_3D_KEY, true));
   const [failed3D, setFailed3D] = useState(false);
   const [shared, setShared] = useState<Record<string, 'sending' | 'sent' | 'failed'>>({});
+  const [script, setScript] = useSanskritScript();
+  const t = useDharmaT();
 
   useEffect(() => {
     let alive = true;
@@ -108,8 +125,9 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
 
       <div>
         <p className="text-xs uppercase tracking-wider text-white/55">Chapter {chapter} · {meta.name}</p>
-        <p className="text-sm text-white/70" lang="sa">{meta.sanskrit}</p>
+        <p className="text-sm text-white/70" lang="sa">{toScript(meta.sanskrit, script)}</p>
       </div>
+      <ScriptPicker value={script} onChange={setScript} label={t('script')} />
 
       {error && <p className="text-sm text-amber-300" role="alert">{error}</p>}
       {!verses && !error && <p className="text-sm text-white/60" role="status">Opening the chapter…</p>}
@@ -124,12 +142,14 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
               {chapter}.{v.n} {done.has(gitaItemId(chapter, v.n)) && <Check className="inline w-3.5 h-3.5 text-amber-300" aria-label="Read" />}
             </p>
           </div>
-          <div lang="sa" className="text-lg leading-relaxed font-semibold text-amber-50">
-            {v.sa.map((line, k) => <p key={k}>{line} {k === v.sa.length - 1 ? '॥' : '।'}</p>)}
+          <div lang="sa" className={`leading-relaxed font-semibold text-amber-50 ${script === 'latn' ? 'text-base' : 'text-lg'}`}>
+            {v.sa.map((line, k) => <p key={k}>{toScript(line, script)} {k === v.sa.length - 1 ? '॥' : '।'}</p>)}
           </div>
-          <div className="text-sm italic text-white/65 leading-relaxed" lang="sa-Latn">
-            {v.sa.map((line, k) => <p key={k}>{toIast(line)}</p>)}
-          </div>
+          {script !== 'latn' && (
+            <div className="text-sm italic text-white/65 leading-relaxed" lang="sa-Latn">
+              {v.sa.map((line, k) => <p key={k}>{toIast(line)}</p>)}
+            </div>
+          )}
           <p className="text-[15px] leading-relaxed text-white/90">{v.en}</p>
           {onShare && (() => {
             const key = `${chapter}.${v.n}`;
@@ -166,7 +186,7 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
           </label>
           {!last ? (
             <button type="button" onClick={next} className="min-h-11 px-4 rounded-full font-bold text-black bg-amber-300 flex items-center gap-1" aria-label="Next verse">
-              Next <ChevronRight className="w-4 h-4" />
+              {t('next')} <ChevronRight className="w-4 h-4" />
             </button>
           ) : (
             <button type="button" onClick={() => { next(); if (chapter < 18) onChapter(chapter + 1); }} className="min-h-11 px-4 rounded-full font-bold text-black bg-amber-300">

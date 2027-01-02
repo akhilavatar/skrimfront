@@ -56,3 +56,98 @@ export function toIast(text: string): string {
   }
   return out;
 }
+
+/* ---------------------------------------------------------------------------
+ * Round 6: the same Sanskrit in the reader's own script. Telugu and Kannada
+ * have a letter for every Devanagari letter (their Unicode blocks line up), so
+ * each letter moves across. Tamil has fewer consonants, so the aspirated and
+ * voiced ones take the usual superscript numbers (க² kha, க³ ga, க⁴ gha), as in
+ * Tamil editions of Sanskrit texts.
+ * ------------------------------------------------------------------------- */
+
+export type SanskritScript = 'deva' | 'latn' | 'telu' | 'knda' | 'taml';
+
+export const SCRIPTS: { id: SanskritScript; label: string }[] = [
+  { id: 'deva', label: 'देवनागरी' },
+  { id: 'telu', label: 'తెలుగు' },
+  { id: 'knda', label: 'ಕನ್ನಡ' },
+  { id: 'taml', label: 'தமிழ்' },
+  { id: 'latn', label: 'Roman' },
+];
+
+/** The script that suits a reading language ("te" → Telugu). */
+export function scriptForLanguage(lang: string | null | undefined): SanskritScript {
+  const l = String(lang || '').toLowerCase();
+  if (l.startsWith('te')) return 'telu';
+  if (l.startsWith('kn')) return 'knda';
+  if (l.startsWith('ta')) return 'taml';
+  return 'deva';
+}
+
+const SHIFT: Record<'telu' | 'knda', number> = { telu: 0x0c00 - 0x0900, knda: 0x0c80 - 0x0900 };
+const OM: Record<'telu' | 'knda' | 'taml', string> = { telu: 'ఓం', knda: 'ಓಂ', taml: 'ஓம்' };
+
+function shiftScript(text: string, to: 'telu' | 'knda'): string {
+  let out = '';
+  for (const c of text.normalize('NFC')) {
+    const cp = c.codePointAt(0)!;
+    if (c === 'ॐ') out += OM[to];
+    else if (c === NUKTA) continue;
+    else if (cp >= 0x0900 && cp <= 0x097f && c !== '।' && c !== '॥') out += String.fromCodePoint(cp + SHIFT[to]);
+    else out += c;
+  }
+  return out;
+}
+
+const TA_CONS: Record<string, string> = {
+  'क': 'க', 'ख': 'க²', 'ग': 'க³', 'घ': 'க⁴', 'ङ': 'ங',
+  'च': 'ச', 'छ': 'ச²', 'ज': 'ஜ', 'झ': 'ஜ²', 'ञ': 'ஞ',
+  'ट': 'ட', 'ठ': 'ட²', 'ड': 'ட³', 'ढ': 'ட⁴', 'ण': 'ண',
+  'त': 'த', 'थ': 'த²', 'द': 'த³', 'ध': 'த⁴', 'न': 'ந',
+  'प': 'ப', 'फ': 'ப²', 'ब': 'ப³', 'भ': 'ப⁴', 'म': 'ம',
+  'य': 'ய', 'र': 'ர', 'ल': 'ல', 'व': 'வ', 'ळ': 'ள',
+  'श': 'ஶ', 'ष': 'ஷ', 'स': 'ஸ', 'ह': 'ஹ',
+};
+const TA_VOWELS: Record<string, string> = {
+  'अ': 'அ', 'आ': 'ஆ', 'इ': 'இ', 'ई': 'ஈ', 'उ': 'உ', 'ऊ': 'ஊ', 'ऋ': 'ரு', 'ॠ': 'ரூ', 'ऌ': 'லு', 'ॡ': 'லூ',
+  'ए': 'ஏ', 'ऐ': 'ஐ', 'ओ': 'ஓ', 'औ': 'ஔ',
+};
+const TA_SIGNS: Record<string, string> = {
+  'ा': 'ா', 'ि': 'ி', 'ी': 'ீ', 'ु': 'ு', 'ू': 'ூ', 'ृ': '்ரு', 'ॄ': '்ரூ', 'ॢ': '்லு', 'ॣ': '்லூ',
+  'े': 'ே', 'ै': 'ை', 'ो': 'ோ', 'ौ': 'ௌ',
+};
+const TA_OTHER: Record<string, string> = { 'ं': 'ம்', 'ः': 'ஃ', 'ँ': 'ம்', 'ऽ': '\u2019', 'ॐ': OM.taml };
+
+function toTamil(text: string): string {
+  let out = '';
+  const chars = [...text.normalize('NFC')];
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (c === NUKTA) continue;
+    const cons = TA_CONS[c];
+    if (cons) {
+      let j = i + 1;
+      while (chars[j] === NUKTA) j++;
+      const next = chars[j];
+      const base = cons[0];
+      const mark = cons.slice(1);
+      if (next === VIRAMA) { out += `${base}்${mark}`; i = j; }
+      else if (next && TA_SIGNS[next]) { out += `${base}${TA_SIGNS[next]}${mark}`; i = j; }
+      else out += `${base}${mark}`;
+      continue;
+    }
+    if (TA_VOWELS[c]) { out += TA_VOWELS[c]; continue; }
+    if (TA_OTHER[c] !== undefined) { out += TA_OTHER[c]; continue; }
+    if (TA_SIGNS[c] || c === VIRAMA) continue;
+    out += c;
+  }
+  return out;
+}
+
+/** Devanagari Sanskrit in another script. Devanagari itself passes through. */
+export function toScript(text: string, script: SanskritScript): string {
+  if (script === 'latn') return toIast(text);
+  if (script === 'telu' || script === 'knda') return shiftScript(text, script);
+  if (script === 'taml') return toTamil(text);
+  return text;
+}
