@@ -25,6 +25,8 @@ import { friendlyError } from "../lib/friendlyError";
 import { JoinRequestsSheet } from "../components/worlds/JoinRequestsSheet";
 // Sanatana Dharma round 1: the Yuga Yatra layer, loaded only when opened.
 const YugaYatra = React.lazy(() => import("../components/dharma/YugaYatra"));
+// Gyana Kosha: the World's library, loaded only when opened.
+const GyanaKosha = React.lazy(() => import("../components/dharma/kosha/GyanaKosha"));
 
 export default function WorldDetailScreen() {
   const { id } = useParams();
@@ -82,7 +84,18 @@ export default function WorldDetailScreen() {
   // Sanatana Dharma round 1: ?yatra=1 opens the Yuga Yatra over this page, so
   // the phone's back button closes it.
   const yatraOpen = new URLSearchParams(location.search).get("yatra") === "1";
+  /** Where the Yuga Yatra opens (a story or Gita verse from the library), if anywhere. */
+  const yatraAt = new URLSearchParams(location.search).get("at") || undefined;
   const openYatra = () => navigate(`${location.pathname}?yatra=1`, { state: { yatraPushed: true } });
+  // Gyana Kosha: ?kosha=1 opens the library the same way.
+  const koshaOpen = new URLSearchParams(location.search).get("kosha") === "1";
+  const openKosha = () => navigate(`${location.pathname}?kosha=1`, { state: { koshaPushed: true } });
+  const closeKosha = () => {
+    if ((location.state as { koshaPushed?: boolean } | null)?.koshaPushed) navigate(-1);
+    else navigate(location.pathname, { replace: true });
+  };
+  /** From the library into the Yuga Yatra (a story or a Gita verse); back returns to the library. */
+  const yatraFromKosha = (at: string) => navigate(`${location.pathname}?yatra=1&at=${encodeURIComponent(at)}`, { state: { yatraPushed: true } });
   const closeYatra = () => {
     if ((location.state as { yatraPushed?: boolean } | null)?.yatraPushed) navigate(-1);
     else navigate(location.pathname, { replace: true });
@@ -748,6 +761,7 @@ export default function WorldDetailScreen() {
                 onMembers={() => setActiveTab("members")}
                 onAbout={() => setActiveTab("about")}
                 onYatra={world.experience === "dharma" ? openYatra : undefined}
+                onKosha={world.experience === "dharma" ? openKosha : undefined}
               />
               <div id="world-tab-content">
                 <WorldTab world={world} colors={colors} joined={joined} level={level} role={role} />
@@ -766,7 +780,19 @@ export default function WorldDetailScreen() {
 
       {world.experience === "dharma" && yatraOpen && (
         <React.Suspense fallback={null}>
-          <YugaYatra worldName={world.name} worldId={world.id} joined={!!joined} onClose={closeYatra} onOpenVoice={handleGoLive} />
+          <YugaYatra worldName={world.name} worldId={world.id} joined={!!joined} onClose={closeYatra} onOpenVoice={handleGoLive} at={yatraAt} onOpenKosha={openKosha} />
+        </React.Suspense>
+      )}
+      {world.experience === "dharma" && koshaOpen && !yatraOpen && (
+        <React.Suspense fallback={null}>
+          <GyanaKosha
+            onClose={closeKosha}
+            links={{
+              onStory: (ref) => yatraFromKosha(`story:${ref}`),
+              onGita: (ref) => yatraFromKosha(`gita:${ref}`),
+              onJyotish: () => navigate("/jyotish"),
+            }}
+          />
         </React.Suspense>
       )}
 
