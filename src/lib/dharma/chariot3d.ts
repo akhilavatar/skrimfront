@@ -1,21 +1,36 @@
 /**
- * Sanatana Dharma round 4: the Kurukshetra scene for the Bhagavad Gita, built
- * entirely in code (no downloaded models, nothing to license). Dawn over the
- * field, the two armies far off on either side, and between them the chariot
- * with four white horses, Krishna as the charioteer and Arjuna behind him.
+ * Sanatana Dharma round 4, made realistic in Speaking Krishna round 2: the
+ * Kurukshetra scene for the Bhagavad Gita. Everything is built in code here
+ * (no downloaded models or pictures, nothing to license); round 3 swaps the
+ * stand-in figures for the Blender-made Krishna, Arjuna and horses.
  *
- * The figures are simple, dignified shapes with no faces: Krishna in yellow
- * with a blue head, gold crown and a peacock feather; Arjuna in white with a
- * red sash and his bow. Whoever speaks gets a soft light; in chapter 11 a
- * golden radiance rises behind Krishna for the universal form.
+ * Dawn: a physical sky with a low sun behind the chariot, the sky lighting
+ * everything (environment map), warm haze, a golden key light with soft
+ * real shadows, a fill light from the front and a rim of sun on every edge.
+ * Surfaces have colour, normal and roughness maps painted in code: dusty
+ * earth, oiled wood, hammered gold, silk. The two armies stretch away on
+ * both sides with banners moving in the wind, elephants and chariots among
+ * them, and dust drifts through the light.
+ *
+ * Whoever speaks gets a soft light; in chapter 11 a golden radiance rises
+ * behind Krishna for the universal form (slow, never flashing).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GitaSpeaker } from './gita/types';
+import { createDawnSky } from './kuru/sky';
+import { goldSet, groundSet, silkSet, softDot, tileNoise, woodSet, type PbrSet } from './kuru/textures';
+
+export type SceneTier = 'high' | 'medium';
 
 export interface ChariotScene {
   scene: THREE.Scene;
   /** Point the camera looks at. */
   look: THREE.Vector3;
+  /** Direction towards the sun (for the light shafts). */
+  sunDir: THREE.Vector3;
+  /** The chariot group; round 3 puts the models in it. */
+  chariot: THREE.Group;
   /** Set who is speaking and where we are in the Gita. */
   setMoment: (speaker: GitaSpeaker, chapter: number, verse: number) => void;
   /** Move things a little each frame (t in seconds). */
@@ -23,166 +38,297 @@ export interface ChariotScene {
   dispose: () => void;
 }
 
-export function createChariotScene(): ChariotScene {
+export function createChariotScene(renderer: THREE.WebGLRenderer, tier: SceneTier = 'high'): ChariotScene {
   const scene = new THREE.Scene();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texes: THREE.Texture[] = [];
+  const sets: PbrSet[] = [];
+  const disposers: (() => void)[] = [];
+  const high = tier === 'high';
   const G = <T extends THREE.BufferGeometry>(g: T) => { geos.push(g); return g; };
   const M = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
     mats.push(m);
     return m;
   };
+  const S = (s: PbrSet) => { sets.push(s); return s; };
+  const shadowy = <T extends THREE.Object3D>(o: T) => { o.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; };
 
-  // Dawn sky
-  const sky = document.createElement('canvas');
-  sky.width = 2; sky.height = 256;
-  const sctx = sky.getContext('2d');
-  if (sctx) {
-    const gr = sctx.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#1b1538');
-    gr.addColorStop(0.45, '#6b3d6e');
-    gr.addColorStop(0.75, '#e58a5a');
-    gr.addColorStop(1, '#ffd59a');
-    sctx.fillStyle = gr;
-    sctx.fillRect(0, 0, 2, 256);
+  // --- Sky, haze and light -------------------------------------------------
+  const sky = createDawnSky(scene, renderer, high ? 'large' : 'small');
+  disposers.push(sky.dispose);
+  const sunDir = sky.sunDir;
+
+  const sun = new THREE.DirectionalLight('#ffb877', 6);
+  sun.position.copy(sunDir).multiplyScalar(40);
+  sun.target.position.set(0, 1, 0.5);
+  scene.add(sun, sun.target);
+  if (renderer.shadowMap.enabled) {
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    const c = sun.shadow.camera;
+    c.left = -9; c.right = 9; c.top = 9; c.bottom = -9; c.near = 5; c.far = 90;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 3;
   }
-  const skyTex = new THREE.CanvasTexture(sky);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  texes.push(skyTex);
-  scene.background = skyTex;
-  scene.fog = new THREE.Fog('#d9906a', 30, 90);
+  // Fill from the front (soft sky bounce), so faces in the sun's shadow aren't lost.
+  const fill = new THREE.DirectionalLight('#ffd9c2', 1.3);
+  fill.position.set(6, 5, 14);
+  scene.add(fill);
+  scene.add(new THREE.HemisphereLight('#ffd6b0', '#4a3424', 0.8));
 
-  scene.add(new THREE.HemisphereLight('#ffd9b0', '#5a3b22', 0.9));
-  const sun = new THREE.DirectionalLight('#ffc48a', 1.6);
-  sun.position.set(-20, 12, 30);
-  scene.add(sun);
-
-  // The field
-  const ground = new THREE.Mesh(G(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2)), M('#8a6a3e', { roughness: 1 }));
+  // --- The field -----------------------------------------------------------
+  const groundTex = S(groundSet(high ? 512 : 256, 80));
+  const groundGeo = G(new THREE.PlaneGeometry(260, 260, 96, 96).rotateX(-Math.PI / 2));
+  {
+    // Gentle swells in the earth, flat near the chariot.
+    const h = tileNoise(64, 3, 5, 2);
+    const p = groundGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i); const z = p.getZ(i);
+      const d = Math.hypot(x, z);
+      const k = THREE.MathUtils.smoothstep(d, 10, 40);
+      const hx = Math.min(63, Math.floor(((x / 260) + 0.5) * 63)); const hz = Math.min(63, Math.floor(((z / 260) + 0.5) * 63));
+      p.setY(i, (h[hz * 64 + hx] - 0.5) * 3.2 * k);
+    }
+    groundGeo.computeVertexNormals();
+  }
+  const ground = new THREE.Mesh(groundGeo, M('#ffffff', { map: groundTex.map, normalMap: groundTex.normalMap, roughnessMap: groundTex.roughnessMap, roughness: 1, normalScale: new THREE.Vector2(0.7, 0.7) }));
+  ground.receiveShadow = true;
   scene.add(ground);
+  // Wheel ruts and hoof-churned dust under the chariot: a darker, softer patch.
+  const patchTex = softDot(64); texes.push(patchTex);
+  const patchMat = new THREE.MeshBasicMaterial({ color: '#2a1c10', transparent: true, opacity: 0.28, depthWrite: false, map: patchTex });
+  mats.push(patchMat);
+  const patch = new THREE.Mesh(G(new THREE.PlaneGeometry(7, 11).rotateX(-Math.PI / 2)), patchMat);
+  patch.position.set(0, 0.02, 1.8);
+  scene.add(patch);
 
-  // The two armies, far off to the left and right
-  const soldierGeo = G(new THREE.ConeGeometry(0.35, 1.6, 6));
-  const flagGeo = G(new THREE.PlaneGeometry(0.9, 0.6));
-  const poleGeo = G(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 5));
+  // --- The two armies ------------------------------------------------------
+  const soldierGeo = G(mergeGeometries([
+    new THREE.CylinderGeometry(0.24, 0.32, 1.15, 7).translate(0, 0.58, 0),
+    new THREE.SphereGeometry(0.15, 7, 5).translate(0, 1.33, 0),
+    new THREE.ConeGeometry(0.17, 0.26, 7).translate(0, 1.52, 0),
+    new THREE.CylinderGeometry(0.3, 0.3, 0.05, 10).rotateZ(Math.PI / 2).translate(0.3, 0.85, 0.05),
+    new THREE.CylinderGeometry(0.018, 0.018, 2.7, 4).translate(-0.3, 1.2, 0),
+  ])!);
+  const elephantGeo = G(mergeGeometries([
+    new THREE.SphereGeometry(1, 10, 8).scale(1.0, 0.9, 1.5).translate(0, 2.2, 0),
+    new THREE.SphereGeometry(0.6, 8, 6).translate(0, 2.7, 1.5),
+    new THREE.CylinderGeometry(0.16, 0.08, 1.6, 6).rotateX(0.35).translate(0, 1.9, 2.0),
+    ...[[-0.55, 0.9], [0.55, 0.9], [-0.55, -0.9], [0.55, -0.9]].map(([x, z]) => new THREE.CylinderGeometry(0.28, 0.26, 1.6, 7).translate(x, 0.8, z)),
+    new THREE.BoxGeometry(1.1, 0.6, 1.2).translate(0, 3.2, -0.1),
+  ])!);
+  const smallChariotGeo = G(mergeGeometries([
+    new THREE.BoxGeometry(1.4, 0.7, 1.6).translate(0, 1.0, 0),
+    new THREE.TorusGeometry(0.6, 0.06, 5, 14).rotateY(Math.PI / 2).translate(0.78, 0.6, 0),
+    new THREE.TorusGeometry(0.6, 0.06, 5, 14).rotateY(Math.PI / 2).translate(-0.78, 0.6, 0),
+    new THREE.CylinderGeometry(0.03, 0.03, 3.2, 4).translate(0, 2.4, -0.6),
+  ])!);
+  const flagGeo = G(new THREE.PlaneGeometry(0.9, 0.6, 6, 1).translate(0.45, 0, 0));
+  const poleGeo = G(new THREE.CylinderGeometry(0.03, 0.03, 3.4, 4).translate(0, 1.7, 0));
+
+  // Banners ripple in the wind (a small change to three's own material shader).
+  const windTime = { value: 0 };
+  const windy = (m: THREE.MeshStandardMaterial) => {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uWind = windTime;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uWind;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.71;
+          #else
+            float ph = 0.0;
+          #endif
+          float reach = clamp(position.x / 0.9, 0.0, 1.0);
+          transformed.z += sin(uWind * 3.1 + position.x * 6.0 + ph) * 0.13 * reach;
+          transformed.y += sin(uWind * 2.3 + position.x * 4.0 + ph) * 0.03 * reach;`);
+    };
+    return m;
+  };
+
   const armies: THREE.InstancedMesh[] = [];
   const dummy = new THREE.Object3D();
-  const army = (side: -1 | 1, color: string, flag: string) => {
-    const rows = 6;
-    const cols = 40;
-    const men = new THREE.InstancedMesh(soldierGeo, M(color), rows * cols);
-    const flags = new THREE.InstancedMesh(flagGeo, M(flag, { side: THREE.DoubleSide }), rows * 5);
-    const poles = new THREE.InstancedMesh(poleGeo, M('#4a3520'), rows * 5);
+  const col = new THREE.Color();
+  const r = (() => { let a = 12345; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+  const army = (side: -1 | 1, tunic: string, flag: string) => {
+    const rows = high ? 12 : 7;
+    const cols = high ? 110 : 60;
+    const men = new THREE.InstancedMesh(soldierGeo, M('#ffffff', { roughness: 0.85 }), rows * cols);
+    const flagMat = windy(M(flag, { side: THREE.DoubleSide, roughness: 0.7 }));
+    const flagsN = Math.ceil((rows * cols) / 18) + 40;
+    const flags = new THREE.InstancedMesh(flagGeo, flagMat, flagsN);
+    const poles = new THREE.InstancedMesh(poleGeo, M('#4a3520'), flagsN);
+    const base = new THREE.Color(tunic);
     let k = 0;
     let f = 0;
-    for (let r = 0; r < rows; r++) {
+    const addFlag = (x: number, y: number, z: number) => {
+      if (f >= flagsN) return;
+      dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      poles.setMatrixAt(f, dummy.matrix);
+      dummy.position.set(x, y + 2.9, z); dummy.rotation.set(0, side > 0 ? Math.PI : 0, 0); dummy.updateMatrix();
+      flags.setMatrixAt(f, dummy.matrix);
+      f++;
+    };
+    for (let row = 0; row < rows; row++) {
       for (let c = 0; c < cols; c++) {
-        dummy.position.set(side * (18 + r * 2.2 + ((c * 7) % 3) * 0.3), 0.8, (c - cols / 2) * 1.6);
-        dummy.rotation.set(0, 0, 0);
+        const x = side * (17 + row * 1.9 + r() * 0.6);
+        const z = (c - cols / 2) * 1.25 + r() * 0.5;
+        dummy.position.set(x, 0, z);
+        dummy.rotation.set(0, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() - 0.5) * 0.4, 0);
+        dummy.scale.setScalar(0.9 + r() * 0.2);
         dummy.updateMatrix();
-        men.setMatrixAt(k++, dummy.matrix);
-        if (c % 8 === 3) {
-          dummy.position.set(side * (18 + r * 2.2), 1.6, (c - cols / 2) * 1.6);
-          dummy.updateMatrix();
-          poles.setMatrixAt(f, dummy.matrix);
-          dummy.position.set(side * (18 + r * 2.2) + 0.45 * -side, 2.9, (c - cols / 2) * 1.6);
-          dummy.rotation.set(0, Math.PI / 2, 0);
-          dummy.updateMatrix();
-          flags.setMatrixAt(f, dummy.matrix);
-          f++;
-        }
+        men.setMatrixAt(k, dummy.matrix);
+        col.copy(base).offsetHSL((r() - 0.5) * 0.04, (r() - 0.5) * 0.15, (r() - 0.5) * 0.12);
+        men.setColorAt(k, col);
+        k++;
+        if ((c + row * 5) % 18 === 0) addFlag(x, 0, z);
       }
     }
-    flags.count = f;
-    poles.count = f;
-    for (const m of [men, flags, poles]) { scene.add(m); armies.push(m); }
+    const extras: THREE.InstancedMesh[] = [];
+    const elephants = new THREE.InstancedMesh(elephantGeo, M('#7d766f', { roughness: 0.95 }), high ? 14 : 8);
+    for (let i = 0; i < elephants.count; i++) {
+      const x = side * (17 + rows * 1.9 + 3 + r() * 4);
+      const z = (i - elephants.count / 2) * 9 + r() * 3;
+      dummy.position.set(x, 0, z); dummy.rotation.set(0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0); dummy.scale.setScalar(0.9 + r() * 0.2); dummy.updateMatrix();
+      elephants.setMatrixAt(i, dummy.matrix);
+      addFlag(x, 3.4, z);
+    }
+    extras.push(elephants);
+    const chariots = new THREE.InstancedMesh(smallChariotGeo, M('#6b3c1a'), high ? 16 : 8);
+    for (let i = 0; i < chariots.count; i++) {
+      const x = side * (15 + r() * 1.5);
+      const z = (i - chariots.count / 2) * 7 + r() * 2;
+      dummy.position.set(x, 0, z); dummy.rotation.set(0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      chariots.setMatrixAt(i, dummy.matrix);
+      addFlag(x, 0.8, z - 0.6);
+    }
+    extras.push(chariots);
+    flags.count = f; poles.count = f;
+    for (const m of [men, flags, poles, ...extras]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.receiveShadow = false; m.castShadow = false;
+      scene.add(m); armies.push(m);
+    }
   };
-  army(-1, '#7a2e2e', '#b91c1c');
-  army(1, '#6b5a2e', '#f59e0b');
+  army(-1, '#7a2e2e', '#b91c1c'); // Kauravas
+  army(1, '#6b5a2e', '#f59e0b'); // Pandavas
 
-  // The chariot
+  // Dust hanging over the armies, lit by the low sun.
+  const hazeTex = softDot(128); texes.push(hazeTex);
+  const hazeMat = new THREE.SpriteMaterial({ map: hazeTex, color: '#e7b48a', transparent: true, opacity: 0.22, depthWrite: false, fog: true });
+  mats.push(hazeMat);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < (high ? 14 : 8); i++) {
+      const s = new THREE.Sprite(hazeMat);
+      s.position.set(side * (22 + r() * 14), 1.5 + r() * 2, (r() - 0.5) * 120);
+      s.scale.set(18 + r() * 14, 5 + r() * 3, 1);
+      scene.add(s);
+    }
+  }
+
+  // --- The chariot ---------------------------------------------------------
   const chariot = new THREE.Group();
   scene.add(chariot);
-  const wood = M('#8b4a1f');
-  const gold = M('#e0b44c', { metalness: 0.6, roughness: 0.35 });
+  const woodTex = S(woodSet(high ? 256 : 128));
+  const goldTex = S(goldSet(high ? 256 : 128));
+  const wood = M('#ffffff', { map: woodTex.map, normalMap: woodTex.normalMap, roughnessMap: woodTex.roughnessMap, roughness: 1 });
+  const gold = M('#ffffff', { map: goldTex.map, normalMap: goldTex.normalMap, roughnessMap: goldTex.roughnessMap, metalness: 1, roughness: 1, envMapIntensity: 1.4 });
   const body = new THREE.Mesh(G(new THREE.BoxGeometry(1.9, 0.9, 2.2)), wood);
   body.position.set(0, 1.25, 0);
   chariot.add(body);
+  // Carved front panel: a raised band of gold lotus petals.
+  const petalGeo = G(new THREE.SphereGeometry(0.09, 10, 8).scale(1, 1.6, 0.4));
+  for (let i = 0; i < 9; i++) {
+    const petal = new THREE.Mesh(petalGeo, gold);
+    petal.position.set(-0.8 + i * 0.2, 1.3, 1.11);
+    chariot.add(petal);
+  }
   const rim = new THREE.Mesh(G(new THREE.BoxGeometry(2.0, 0.1, 2.3)), gold);
   rim.position.set(0, 1.72, 0);
   chariot.add(rim);
-  const wheelGeo = G(new THREE.TorusGeometry(0.78, 0.08, 8, 28));
-  const spokeGeo = G(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5));
-  const wheels: THREE.Group[] = [];
+  const wheelGeo = G(new THREE.TorusGeometry(0.78, 0.08, 10, 36));
+  const hubGeo = G(new THREE.CylinderGeometry(0.14, 0.14, 0.25, 12).rotateX(Math.PI / 2));
+  const spokeGeo = G(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6));
   for (const x of [-1.05, 1.05]) {
     const w = new THREE.Group();
     w.add(new THREE.Mesh(wheelGeo, gold));
-    for (let i = 0; i < 8; i++) {
+    w.add(new THREE.Mesh(hubGeo, gold));
+    for (let i = 0; i < 12; i++) {
       const s = new THREE.Mesh(spokeGeo, wood);
-      s.rotation.z = (i / 8) * Math.PI;
+      s.rotation.z = (i / 12) * Math.PI;
       w.add(s);
     }
     w.rotation.y = Math.PI / 2;
     w.position.set(x, 0.8, -0.2);
     chariot.add(w);
-    wheels.push(w);
   }
-  const shaft = new THREE.Mesh(G(new THREE.CylinderGeometry(0.06, 0.06, 4.6, 6)), wood);
+  const shaft = new THREE.Mesh(G(new THREE.CylinderGeometry(0.06, 0.06, 4.6, 8)), wood);
   shaft.rotation.x = Math.PI / 2;
   shaft.position.set(0, 1.0, 3.2);
   chariot.add(shaft);
-  // Banner at the back (saffron, as Arjuna's banner bore Hanuman)
-  const mast = new THREE.Mesh(G(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 6)), gold);
+  const yoke = new THREE.Mesh(G(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 8)), wood);
+  yoke.rotation.z = Math.PI / 2;
+  yoke.position.set(0, 1.55, 4.3);
+  chariot.add(yoke);
+  // Banner at the back (saffron, as Arjuna's banner bore Hanuman), silk that moves in the wind.
+  const mast = new THREE.Mesh(G(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 8)), gold);
   mast.position.set(0, 3.2, -1.0);
   chariot.add(mast);
-  const banner = new THREE.Mesh(G(new THREE.PlaneGeometry(1.1, 0.7, 8, 1)), M('#f97316', { side: THREE.DoubleSide }));
+  const silk = S(silkSet('#f97316'));
+  const banner = new THREE.Mesh(G(new THREE.PlaneGeometry(1.1, 0.7, 12, 2)), M('#ffffff', { map: silk.map, normalMap: silk.normalMap, roughnessMap: silk.roughnessMap, side: THREE.DoubleSide, roughness: 1 }));
   banner.position.set(0.55, 4.4, -1.0);
   chariot.add(banner);
   const bannerPos = (banner.geometry as THREE.PlaneGeometry).attributes.position as THREE.BufferAttribute;
   const bannerBase = Float32Array.from(bannerPos.array as ArrayLike<number>);
 
-  // Four white horses
-  const white = M('#f4f1ea');
-  const mane = M('#d6cfc2');
-  const horseBody = G(new THREE.BoxGeometry(0.55, 0.6, 1.6));
-  const horseNeck = G(new THREE.BoxGeometry(0.3, 0.8, 0.35));
-  const horseHead = G(new THREE.BoxGeometry(0.28, 0.3, 0.6));
-  const horseLeg = G(new THREE.CylinderGeometry(0.06, 0.05, 0.9, 5));
+  // Four white horses (stand-ins until round 3's models load)
+  const white = M('#f4f1ea', { roughness: 0.6 });
+  const mane = M('#d6cfc2', { roughness: 0.7 });
+  const horseBody = G(new THREE.CapsuleGeometry(0.3, 1.0, 4, 10).rotateX(Math.PI / 2));
+  const horseNeck = G(new THREE.CapsuleGeometry(0.16, 0.55, 4, 8));
+  const horseHead = G(new THREE.CapsuleGeometry(0.13, 0.4, 4, 8).rotateX(Math.PI / 2));
+  const horseLeg = G(new THREE.CylinderGeometry(0.06, 0.05, 0.9, 6));
   const horses: THREE.Group[] = [];
   for (const [x, z] of [[-0.75, 3.4], [0.75, 3.4], [-0.75, 5.2], [0.75, 5.2]]) {
     const h = new THREE.Group();
     const b = new THREE.Mesh(horseBody, white); b.position.y = 1.35; h.add(b);
-    const n = new THREE.Mesh(horseNeck, mane); n.position.set(0, 1.85, 0.75); n.rotation.x = -0.5; h.add(n);
-    const hd = new THREE.Mesh(horseHead, white); hd.position.set(0, 2.2, 1.05); h.add(hd);
+    const n = new THREE.Mesh(horseNeck, mane); n.position.set(0, 1.85, 0.75); n.rotation.x = 0.6; h.add(n);
+    const hd = new THREE.Mesh(horseHead, white); hd.position.set(0, 2.2, 1.05); hd.rotation.x = 0.5; h.add(hd);
     for (const [lx, lz] of [[-0.18, 0.6], [0.18, 0.6], [-0.18, -0.6], [0.18, -0.6]]) {
       const l = new THREE.Mesh(horseLeg, white); l.position.set(lx, 0.6, lz); h.add(l);
     }
     h.position.set(x, 0, z);
+    h.name = 'standin-horse';
     chariot.add(h);
     horses.push(h);
   }
 
-  // Figures: dignified shapes, no faces
+  // Figures: dignified stand-ins with no faces, until round 3's models load.
   const figure = (robe: string, skin: string, sash: string) => {
     const g = new THREE.Group();
-    const lower = new THREE.Mesh(G(new THREE.CylinderGeometry(0.26, 0.42, 1.0, 12)), M(robe));
+    const robeSilk = S(silkSet(robe, 64, 3));
+    const lower = new THREE.Mesh(G(new THREE.CylinderGeometry(0.26, 0.42, 1.0, 16)), M('#ffffff', { map: robeSilk.map, normalMap: robeSilk.normalMap, roughness: 0.6 }));
     lower.position.y = 0.5;
-    const upper = new THREE.Mesh(G(new THREE.CylinderGeometry(0.2, 0.26, 0.6, 12)), M(skin));
+    const skinMat = M(skin, { roughness: 0.55 });
+    const upper = new THREE.Mesh(G(new THREE.CylinderGeometry(0.2, 0.26, 0.6, 16)), skinMat);
     upper.position.y = 1.3;
-    const band = new THREE.Mesh(G(new THREE.TorusGeometry(0.24, 0.05, 6, 16)), M(sash));
+    const band = new THREE.Mesh(G(new THREE.TorusGeometry(0.24, 0.05, 8, 20)), M(sash, { roughness: 0.5 }));
     band.rotation.x = Math.PI / 2;
     band.position.y = 1.02;
-    const head = new THREE.Mesh(G(new THREE.SphereGeometry(0.2, 16, 12)), M(skin));
+    const head = new THREE.Mesh(G(new THREE.SphereGeometry(0.2, 20, 16)), skinMat);
     head.position.y = 1.8;
-    const crown = new THREE.Mesh(G(new THREE.CylinderGeometry(0.13, 0.17, 0.24, 10)), gold);
+    const crown = new THREE.Mesh(G(new THREE.CylinderGeometry(0.13, 0.17, 0.24, 12)), gold);
     crown.position.y = 2.02;
-    const armGeo = G(new THREE.CylinderGeometry(0.06, 0.05, 0.6, 6));
+    const armGeo = G(new THREE.CylinderGeometry(0.06, 0.05, 0.6, 8));
     const armL = new THREE.Group();
     const armR = new THREE.Group();
     for (const [arm, x] of [[armL, -0.26], [armR, 0.26]] as const) {
-      const a = new THREE.Mesh(armGeo, M(skin));
+      const a = new THREE.Mesh(armGeo, skinMat);
       a.position.y = -0.28;
       arm.add(a);
       arm.position.set(x, 1.55, 0);
@@ -193,11 +339,12 @@ export function createChariotScene(): ChariotScene {
   };
   const krishna = figure('#facc15', '#2f5fb3', '#f59e0b');
   krishna.g.position.set(0, 1.7, 0.6);
+  krishna.g.name = 'standin-krishna';
   chariot.add(krishna.g);
   const feather = new THREE.Group();
-  const quill = new THREE.Mesh(G(new THREE.ConeGeometry(0.07, 0.42, 8)), M('#0f766e'));
+  const quill = new THREE.Mesh(G(new THREE.ConeGeometry(0.07, 0.42, 10)), M('#0f766e', { roughness: 0.4 }));
   quill.position.y = 0.2;
-  const eye = new THREE.Mesh(G(new THREE.SphereGeometry(0.05, 8, 6)), M('#1d4ed8', { emissive: '#1d4ed8', emissiveIntensity: 0.3 }));
+  const eye = new THREE.Mesh(G(new THREE.SphereGeometry(0.05, 10, 8)), M('#1d4ed8', { emissive: '#1d4ed8', emissiveIntensity: 0.3 }));
   eye.position.set(0, 0.34, 0.02);
   feather.add(quill, eye);
   feather.position.set(0.06, 2.12, -0.05);
@@ -207,9 +354,11 @@ export function createChariotScene(): ChariotScene {
   const arjuna = figure('#f8fafc', '#c98b5e', '#b91c1c');
   arjuna.g.position.set(0, 1.7, -0.5);
   arjuna.g.rotation.y = Math.PI * 0.08;
+  arjuna.g.name = 'standin-arjuna';
   chariot.add(arjuna.g);
-  const bow = new THREE.Mesh(G(new THREE.TorusGeometry(0.7, 0.03, 6, 24, Math.PI)), M('#7c4a1e'));
+  const bow = new THREE.Mesh(G(new THREE.TorusGeometry(0.7, 0.03, 8, 28, Math.PI)), M('#7c4a1e', { roughness: 0.5 }));
   arjuna.g.add(bow);
+  shadowy(chariot);
 
   // Light for whoever speaks, and the radiance of the universal form
   const kLight = new THREE.PointLight('#ffd27a', 0, 6);
@@ -218,11 +367,30 @@ export function createChariotScene(): ChariotScene {
   const aLight = new THREE.PointLight('#cfe3ff', 0, 5);
   aLight.position.set(0, 2.2, 0.8);
   arjuna.g.add(aLight);
-  const haloMat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd27a').multiplyScalar(2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   mats.push(haloMat);
-  const halo = new THREE.Mesh(G(new THREE.SphereGeometry(1, 24, 16)), haloMat);
+  const halo = new THREE.Mesh(G(new THREE.SphereGeometry(1, 32, 20)), haloMat);
   halo.position.set(0, 2.0, -0.2);
+  halo.castShadow = false; halo.receiveShadow = false;
   krishna.g.add(halo);
+
+  // Dust motes drifting through the sunlight around the chariot.
+  const motesN = high ? 900 : 350;
+  const motePos = new Float32Array(motesN * 3);
+  const moteSeed = new Float32Array(motesN);
+  for (let i = 0; i < motesN; i++) {
+    motePos[i * 3] = (r() - 0.5) * 16;
+    motePos[i * 3 + 1] = r() * 5;
+    motePos[i * 3 + 2] = (r() - 0.5) * 16 + 1;
+    moteSeed[i] = r() * 100;
+  }
+  const moteGeo = G(new THREE.BufferGeometry());
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const dotTex = softDot(32); texes.push(dotTex);
+  const moteMat = new THREE.PointsMaterial({ map: dotTex, color: '#ffdcae', size: 0.05, sizeAttenuation: true, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
+  mats.push(moteMat);
+  const motes = new THREE.Points(moteGeo, moteMat);
+  scene.add(motes);
 
   let speaker: GitaSpeaker = 'D';
   let chapter = 1;
@@ -232,9 +400,9 @@ export function createChariotScene(): ChariotScene {
   let cosmic = 0;
 
   const setBow = () => {
-    // Bow lies at his feet in sorrow (chapters 1 and 2) and is raised again once his doubts are gone (18.73 on).
+    // Bow lies at his feet in sorrow (1.47 to 2.10) and is raised again once his doubts are gone (18.73 on).
     const raised = chapter === 18 && verse >= 73;
-    const down = chapter <= 2 && !(chapter === 2 && verse > 10);
+    const down = (chapter === 1 && verse >= 47) || (chapter === 2 && verse <= 10);
     if (raised) { bow.position.set(0.45, 1.5, 0.1); bow.rotation.set(0, Math.PI / 2, Math.PI / 2); }
     else if (down) { bow.position.set(0.2, 0.08, 0.5); bow.rotation.set(-Math.PI / 2, 0, 0.4); }
     else { bow.position.set(0.5, 0.8, 0); bow.rotation.set(0, Math.PI / 2, Math.PI / 2 + 0.25); }
@@ -246,6 +414,8 @@ export function createChariotScene(): ChariotScene {
   return {
     scene,
     look: new THREE.Vector3(0, 2.2, 1.2),
+    sunDir,
+    chariot,
     setMoment(sp, ch, v) {
       speaker = sp; chapter = ch; verse = v;
       setBow();
@@ -261,12 +431,13 @@ export function createChariotScene(): ChariotScene {
       kLight.intensity = 0.4 + kGlow * 2.2 + cosmic * 6;
       aLight.intensity = aGlow * 1.6;
       halo.scale.setScalar(0.6 + cosmic * (5 + (calm ? 0 : Math.sin(t * 0.8) * 0.4)));
-      haloMat.opacity = 0.05 + kGlow * 0.08 + cosmic * 0.35;
+      haloMat.opacity = 0.04 + kGlow * 0.06 + cosmic * 0.3;
       // Krishna's right hand lifts a little as he teaches
       krishna.armR.rotation.x = -kGlow * (0.9 + (calm ? 0 : Math.sin(t * 1.3) * 0.08));
       krishna.armL.rotation.x = -0.6; // holding the reins
       arjuna.armL.rotation.x = aGlow * -0.5;
       if (!calm) {
+        windTime.value = t;
         const pos = bannerPos.array as Float32Array;
         for (let i = 0; i < pos.length; i += 3) {
           const x = bannerBase[i];
@@ -274,12 +445,24 @@ export function createChariotScene(): ChariotScene {
         }
         bannerPos.needsUpdate = true;
         horses.forEach((h, i) => { h.position.y = Math.sin(t * 1.5 + i) * 0.015; });
+        const p = moteGeo.attributes.position as THREE.BufferAttribute;
+        const a = p.array as Float32Array;
+        for (let i = 0; i < motesN; i++) {
+          const s = moteSeed[i];
+          a[i * 3] += Math.sin(t * 0.3 + s) * dt * 0.08 + dt * 0.05;
+          a[i * 3 + 1] += Math.cos(t * 0.25 + s) * dt * 0.05;
+          if (a[i * 3] > 8) a[i * 3] = -8;
+          if (a[i * 3 + 1] > 5) a[i * 3 + 1] = 0; else if (a[i * 3 + 1] < 0) a[i * 3 + 1] = 5;
+        }
+        p.needsUpdate = true;
       }
     },
     dispose() {
+      for (const d of disposers) d();
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const x of texes) x.dispose();
+      for (const s of sets) s.dispose();
       for (const a of armies) a.dispose();
     },
   };

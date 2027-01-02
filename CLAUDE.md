@@ -305,3 +305,10 @@ docker compose -f docker-compose.local.yml up --build
   `recitation.ts` + `public/dharma/recitation/` is the slot for a real reciter (manifest, `C/V.mp3` + `C/V.json`
   word timings); empty today. `components/dharma/VerseVoice.tsx`: karaoke words in any script, Play verse/chapter
   (screen stays on), speed, switches. `speakingBus.ts` tells the 3D scene who speaks and how open the mouth is.
+- Speaking Krishna round 2 (light): `lib/dharma/kuru/` — `sky.ts` (three's Sky shader, low sun behind the chariot,
+  turned into the environment map; no HDRI download), `textures.ts` (earth/wood/gold/silk colour, normal and
+  roughness maps painted in code), `post.ts` (Best: god rays, bloom, depth of field ready for round 4, grade with
+  vignette and grain; Normal: grade only; AgX tone mapping; MSAA target, SMAA on WebGL1). `chariot3d.ts` now takes
+  the renderer and tier, with soft sun shadows, armies with elephants, chariots and wind-blown banners, dust.
+  `GitaChariot3D.tsx`: tier from screen and `tierFor('gita')`, speed check steps Best→Normal→flat, 30 fps on
+  Normal, stops drawing off screen.
