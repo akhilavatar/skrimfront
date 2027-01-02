@@ -312,3 +312,11 @@ docker compose -f docker-compose.local.yml up --build
   the renderer and tier, with soft sun shadows, armies with elephants, chariots and wind-blown banners, dust.
   `GitaChariot3D.tsx`: tier from screen and `tierFor('gita')`, speed check steps Best→Normal→flat, 30 fps on
   Normal, stops drawing off screen.
+- Speaking Krishna round 3 (cast): `public/dharma/models/gita-cast.glb` (~0.5 MB, meshopt) = Krishna, Arjuna and a
+  horse, made from nothing by `tools/gita-models/build_cast.py` in Blender (see `public/dharma/models/CREDITS.md`;
+  rebuild steps there, then bump `CAST_VERSION`). The file has shapes, bones, pose clips (`krishna_*`, `arjuna_*`,
+  `horse_*`) and face shapes (aa, oo, ee, mm, smile, blink), no textures. `kuru/loader.ts` loads it once, keeps it
+  in Cache Storage; `kuru/cast.ts` paints materials by name (silk, gold, skin shader with light wrap), places a
+  copy on the chariot (stand-ins hidden), `posesFor()` picks poses per verse, `boneOf()` finds bones (three drops
+  dots: hand.L → handL, Arjuna's handL_1). `chariot3d.ts` `setCast()`: Krishna turns to Arjuna to teach, reins,
+  Gandiva at his feet/in hand/raised, horses snort now and then. WebGL 2 only (three r160 skins only there).
