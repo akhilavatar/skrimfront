@@ -332,3 +332,16 @@ docker compose -f docker-compose.local.yml up --build
   (4:5 verse picture drawn on a canvas, share sheet or download; no deity image). Gita list: "Listen to a chapter /
   Carry on listening", My verses chips, your line under each chapter. Reader: Keep in My verses, Verse picture,
   your private line on the last verse, `listen` starts chapter play on open. Satsang play is not built yet.
+- Gyana Kosha (the World's library, from the owner's "Hindu Knowledge Universe" blueprint): a pillared hall in
+  `WorldLobby3D` (`onKosha`, spot `kosha`), opened over the World page as `?kosha=1` (`components/dharma/kosha/
+  GyanaKosha.tsx`, lazy). Links into the Yatra use `?yatra=1&at=story:<yuga>.<id> | gita:<c>.<v> | yuga:<id>`
+  (`viewFromAt` in YugaYatra); the Yatra home has a library card. Data: `lib/dharma/kosha/data/*.ts`, one file
+  per group of volumes, loaded on demand (`index.ts` FILES/VOLUME_FILES); every record is a `KoshaEntry` (id
+  `kind.slug`, vol 1–17, short line, body, lenses = scripture/tradition/history/academic/disputed/devotional with
+  sources, rel/list links, place at town level only, links to stories/Gita/Jyotish/yuga). `kosha.test.ts` checks
+  every id, link, story, verse and map point, so add records and run it. Rules: own words, sources named,
+  lists that vary shown as varying, no temple timings/fees, no guru mantras, history kept apart from tradition,
+  everything shown as a draft until a scholar reviews it. `time.ts` + `KoshaTimeScale.tsx` draw the kalpa-to-yuga
+  explorer (entry `time.scale`). Round 5: `marks.ts` (server `/dharma/kosha`, saved entries and visited temples,
+  cached in `skrim_kosha_marks`), `near.ts` (temples near me; location stays on the phone). Divya Desams: the
+  Chola country list is partial (23 of 40), still to be checked and completed.
