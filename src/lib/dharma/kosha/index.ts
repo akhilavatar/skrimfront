@@ -19,6 +19,7 @@ const FILES: Record<string, Loader> = {
   divyadesam: () => import('./data/divyadesam'),
   sages: () => import('./data/sages'),
   world: () => import('./data/world'),
+  practice: () => import('./data/practice'),
 };
 
 /** Which files hold each volume's entries. */
@@ -36,6 +37,9 @@ export const VOLUME_FILES: Record<number, string[]> = {
   11: ['world'],
   12: ['temples', 'divyadesam', 'navagraha'],
   13: ['world'],
+  14: ['practice'],
+  15: ['practice'],
+  16: ['practice'],
 };
 
 /** Every data file (the tests check them all). */
