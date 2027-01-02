@@ -804,6 +804,42 @@ export async function drawTarot(spread: string): Promise<TarotDraw> {
 export function getVastu(): Promise<VastuGuide> {
   return call('GET', '/jyotish/vastu');
 }
+
+// ---------------------------------------------------------------- home Vastu check (Jan 2027)
+export type VastuZone = VastuDirection | 'C';
+export type HomeKind = 'flat' | 'house' | 'plot';
+export interface HomeLayout {
+  kind: HomeKind;
+  cells: Partial<Record<VastuZone, string[]>>;
+  missing?: VastuDirection[];
+  doorFacing?: VastuDirection;
+  habits?: { sleepHead?: VastuDirection; cookFacing?: VastuDirection; workFacing?: VastuDirection };
+  plot?: { higherSide?: VastuDirection | 'flat'; roads?: VastuDirection[] };
+  lengthFt?: number;
+  widthFt?: number;
+}
+export type HomeFindingRating = 'good' | 'fine' | 'avoid' | 'note';
+export interface HomeFinding {
+  id: string;
+  area: 'room' | 'centre' | 'shape' | 'door' | 'habit' | 'plot';
+  zone: VastuZone | null;
+  room: string | null;
+  rating: HomeFindingRating;
+  weight: number;
+  key: string;
+  remedyKey: string | null;
+}
+export interface HomeReading {
+  score: number;
+  band: 'good' | 'fairly_good' | 'mixed' | 'needs_care';
+  zones: Array<{ zone: VastuZone; missing: boolean; rooms: Array<{ room: string; rating: HomeFindingRating }> }>;
+  findings: HomeFinding[];
+  keys: string[];
+}
+/** The layout is read and forgotten by the server; nothing is stored there. */
+export async function checkHome(home: HomeLayout): Promise<HomeReading> {
+  return (await call<{ home: HomeReading }>('POST', '/jyotish/vastu/home', home)).home;
+}
 export async function getPanchaPakshi(id: string): Promise<{ pakshi: { bird: string; paksha: 'shukla' | 'krishna'; key: string }; timeAccuracy: TimeAccuracy }> {
   return call('GET', `/jyotish/profiles/${encodeURIComponent(id)}/pancha-pakshi`);
 }

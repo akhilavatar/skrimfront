@@ -163,6 +163,7 @@ const JyotishBabyNamesEditorScreen = React.lazy(() => import("./screens/JyotishB
 const JyotishAskScreen = React.lazy(() => import("./screens/JyotishAskScreen"));
 const JyotishReportsPlusScreen = React.lazy(() => import("./screens/JyotishReportsPlusScreen"));
 const JyotishPalmScreen = React.lazy(() => import("./screens/JyotishPalmScreen"));
+const JyotishVastuHomeScreen = React.lazy(() => import("./screens/JyotishVastuHomeScreen"));
 const JyotishLang = React.lazy(() => import("./components/jyotish/JyotishLang"));
 // Skrim Rail (train tracker)
 const RailHomeScreen = React.lazy(() => import("./screens/RailHomeScreen"));
@@ -407,6 +408,7 @@ function AppContent() {
           <Route path="/jyotish/match" element={<JyotishMatchScreen />} />
           <Route path="/jyotish/muhurat" element={<JyotishMuhuratScreen />} />
           <Route path="/jyotish/more" element={<JyotishOtherScreen />} />
+          <Route path="/jyotish/vastu-home" element={<JyotishVastuHomeScreen />} />
         </Route>
         <Route path="/jyotish/editor" element={<JyotishEditorScreen />} />
         <Route path="/jyotish/editor/baby-names" element={<JyotishBabyNamesEditorScreen />} />

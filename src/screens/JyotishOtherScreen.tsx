@@ -204,6 +204,7 @@ function VastuTab() {
   const cls = rating === 'best' ? 'text-emerald-300' : rating === 'avoid' ? 'text-rose-300' : 'text-amber-200';
   return (
     <>
+      <CheckMyHomeCard />
       <p className="text-sm text-white/70">{texts['vastu.intro']?.simple ?? 'A simple guide to the classical directions. For building changes, please ask a qualified consultant.'}</p>
       <VastuPlot best={v.best} avoid={v.avoid} selected={dir} onPick={setDir} label={`Vastu plot: ${v.label}; best ${v.best.join(', ')}; avoid ${v.avoid.join(', ')}`} />
       <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
@@ -224,6 +225,17 @@ function VastuTab() {
       </section>
       <FacingCheck />
     </>
+  );
+}
+
+/** Home Vastu check (Jan 2027): the whole home on a compass grid, on its own screen. */
+function CheckMyHomeCard() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate('/jyotish/vastu-home')} className="rounded-2xl bg-neon-purple/15 border border-neon-purple/30 p-3 text-left flex flex-col gap-1">
+      <span className="text-sm font-bold">Check my home</span>
+      <span className="text-xs text-white/65">Put your rooms on a compass grid, or trace over your plan, and get a Vastu score with simple tips.</span>
+    </button>
   );
 }
 
