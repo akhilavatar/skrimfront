@@ -6,18 +6,21 @@
  *
  * Home: the map of the four yugas. Each yuga: what the Puranas say about it,
  * then its story chapters. Progress is saved on the server (only ids).
+ * Round 2: the chapter reader with its quiz.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, X, Check, BookOpen } from 'lucide-react';
+import { ChevronLeft, X, Check, BookOpen, Award } from 'lucide-react';
 import { YugaMap } from './YugaMap';
+import { ChapterReader } from './ChapterReader';
 import { YUGAS, YUGA_BY_ID, yugaYears, MAHA_YUGA_YEARS } from '../../lib/dharma/yugas';
-import { STORIES, storyItemId } from '../../lib/dharma/stories';
-import { getDharmaProgress, resetDharmaProgress, type DharmaProgress } from '../../lib/dharma/api';
+import { STORIES, storyItemId, quizItemId } from '../../lib/dharma/stories';
+import { getDharmaProgress, markDharmaDone, resetDharmaProgress, type DharmaProgress } from '../../lib/dharma/api';
 import type { YugaId } from '../../lib/dharma/types';
 
 type View =
   | { kind: 'home' }
-  | { kind: 'yuga'; yuga: YugaId };
+  | { kind: 'yuga'; yuga: YugaId }
+  | { kind: 'story'; yuga: YugaId; index: number };
 
 export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void }) {
   const [view, setView] = useState<View>({ kind: 'home' });
@@ -32,8 +35,16 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
     return () => { alive = false; };
   }, []);
 
+  /** Saves finished items and shows them at once, even before the server answers. */
+  const finish = useCallback(async (items: string[]) => {
+    setProgress((p) => ({ ...p, done: [...new Set([...p.done, ...items])] }));
+    const saved = await markDharmaDone(items);
+    if (saved) setProgress(saved);
+  }, []);
+
   const back = useCallback(() => {
     if (view.kind === 'home') onClose();
+    else if (view.kind === 'story') setView({ kind: 'yuga', yuga: view.yuga });
     else setView({ kind: 'home' });
   }, [view, onClose]);
 
@@ -59,9 +70,11 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
   }, [done]);
 
   const title = view.kind === 'home' ? 'Yuga Yatra' : YUGA_BY_ID[view.yuga].name;
+  const scroller = React.useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }); }, [view]);
 
   return (
-    <div className="fixed inset-0 z-[60] bg-[#07050d] text-white overflow-y-auto" role="dialog" aria-modal="true" aria-label="Yuga Yatra" data-testid="yuga-yatra">
+    <div ref={scroller} className="fixed inset-0 z-[60] bg-[#07050d] text-white overflow-y-auto" role="dialog" aria-modal="true" aria-label="Yuga Yatra" data-testid="yuga-yatra">
       <div className="sticky top-0 z-10 bg-[#07050d]/95 backdrop-blur-md border-b border-white/10 px-3 pt-[max(env(safe-area-inset-top),12px)] pb-2 flex items-center gap-2">
         <button type="button" onClick={back} className="min-h-11 min-w-11 flex items-center justify-center rounded-full hover:bg-white/10" aria-label={view.kind === 'home' ? 'Close Yuga Yatra' : 'Back'}>
           <ChevronLeft className="w-5 h-5" />
@@ -121,18 +134,41 @@ export function YugaYatra({ onClose }: { worldName?: string; onClose: () => void
                 {list.length === 0 && <p className="text-sm text-white/60">The stories of this age are on their way.</p>}
                 {list.map((c, i) => {
                   const read = done.has(storyItemId(y.id, c.id));
+                  const passed = done.has(quizItemId(y.id, c.id));
                   return (
-                    <div key={c.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3" data-chapter={c.id}>
-                      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: read ? y.colors[0] : 'rgba(255,255,255,0.08)', color: read ? '#111' : '#fff' }}>
-                        {read ? <Check className="w-4 h-4" /> : i + 1}
+                    <button type="button" key={c.id} onClick={() => setView({ kind: 'story', yuga: y.id, index: i })} className="min-h-12 text-left flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 hover:bg-white/10" data-chapter={c.id}>
+                      <span className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: read ? y.colors[0] : 'rgba(255,255,255,0.08)', color: read ? '#111' : '#fff' }}>
+                        {read ? <Check className="w-4 h-4" aria-label="Read" /> : i + 1}
                       </span>
                       <span className="flex-1 text-sm font-semibold">{c.title}</span>
+                      {passed && <Award className="w-4 h-4 text-amber-300" aria-label="Quiz passed" />}
                       <BookOpen className="w-4 h-4 text-white/50" />
-                    </div>
+                    </button>
                   );
                 })}
               </section>
             </div>
+          );
+        })()}
+
+        {view.kind === 'story' && (() => {
+          const y = YUGA_BY_ID[view.yuga];
+          const list = STORIES[y.id];
+          const c = list[view.index];
+          if (!c) return null;
+          const hasNext = view.index + 1 < list.length;
+          return (
+            <ChapterReader
+              yuga={y}
+              chapter={c}
+              index={view.index}
+              total={list.length}
+              read={done.has(storyItemId(y.id, c.id))}
+              quizPassed={done.has(quizItemId(y.id, c.id))}
+              onRead={() => finish([storyItemId(y.id, c.id)])}
+              onQuizPassed={() => finish([storyItemId(y.id, c.id), quizItemId(y.id, c.id)])}
+              onNext={hasNext ? () => setView({ kind: 'story', yuga: y.id, index: view.index + 1 }) : null}
+            />
           );
         })()}
       </div>

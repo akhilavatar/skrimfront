@@ -3,10 +3,12 @@
  * Rounds 2 and 3 fill these lists.
  */
 import type { StoryChapter, YugaId } from '../types';
+import { SATYA } from './satya';
+import { TRETA } from './treta';
 
 export const STORIES: Record<YugaId, StoryChapter[]> = {
-  satya: [],
-  treta: [],
+  satya: SATYA,
+  treta: TRETA,
   dvapara: [],
   kali: [],
 };
