@@ -14,6 +14,7 @@ import { RATES, useVoicePrefs, type GitaVoicePrefs } from '../../lib/dharma/voic
 import { quiet, sendSpeaking } from '../../lib/dharma/speakingBus';
 import { toIast, toScript, type SanskritScript } from '../../lib/dharma/script';
 import { useWakeLock } from '../../lib/calling/useWakeLock';
+import { ambience } from '../../lib/dharma/kuru/ambience';
 import type { GitaVerse } from '../../lib/dharma/gita/types';
 
 export interface VerseVoice {
@@ -48,7 +49,7 @@ export function useVerseVoice(verse: GitaVerse | undefined, chapter: number, onV
   if (!player.current) {
     player.current = createVersePlayer({
       onWord: setHighlight,
-      onState: (s) => { setState(s); if (s !== 'playing') sendSpeaking({ mouth: 0 }); },
+      onState: (s) => { setState(s); if (s !== 'playing') sendSpeaking({ mouth: 0 }); ambience().duck(s === 'playing'); },
       onMouth: (m) => { if (live.current.prefs.lips) sendSpeaking({ mouth: m }); },
       onNoVoice: (k) => setNoVoice((old) => new Set(old).add(k)),
       onDone: () => {
@@ -78,6 +79,12 @@ export function useVerseVoice(verse: GitaVerse | undefined, chapter: number, onV
     const { verse: v, chapter: c, prefs: p } = live.current;
     if (!v) return;
     sendSpeaking({ speaker: v.sp, kind: null, mouth: 0 });
+    // Round 4: the sound of the field starts with the first tap (phones need a tap for sound).
+    if (p.ambience) {
+      const amb = ambience();
+      amb.start();
+      if (c === 1 && v.n >= 12 && v.n <= 19) amb.conch(v.n);
+    }
     const segs = buildVerseSegments(v, { sanskrit: p.sanskrit, meaning: p.meaning });
     const rec = p.sanskrit ? await findRecitation(c, v.n) : null;
     player.current!.setRate(p.rate);
@@ -98,7 +105,8 @@ export function useVerseVoice(verse: GitaVerse | undefined, chapter: number, onV
   }, [verse, chapter, start]);
 
   useEffect(() => { player.current?.setRate(prefs.rate); }, [prefs.rate]);
-  useEffect(() => () => { player.current?.stop(); quiet(); }, []);
+  useEffect(() => () => { player.current?.stop(); quiet(); ambience().stop(); }, []);
+  useEffect(() => { if (!prefs.ambience) ambience().stop(); }, [prefs.ambience]);
   useWakeLock(chapterMode && state !== 'idle');
 
   return {
@@ -252,6 +260,15 @@ export function VoiceBar({ voice }: { voice: VerseVoice }) {
         <button type="button" aria-pressed={prefs.sanskrit} onClick={() => toggle('sanskrit')} className={chip(prefs.sanskrit)}>Sanskrit voice</button>
         <button type="button" aria-pressed={prefs.meaning} onClick={() => toggle('meaning')} className={chip(prefs.meaning)}>Meaning voice</button>
         <button type="button" aria-pressed={prefs.lips} onClick={() => setPrefs({ lips: !prefs.lips })} className={chip(prefs.lips)} title="Krishna’s lips move gently with the voice in the 3D view">Lips move</button>
+        <button
+          type="button"
+          aria-pressed={prefs.ambience}
+          onClick={() => { const on = !prefs.ambience; setPrefs({ ambience: on }); if (on) ambience().start(); else ambience().stop(); }}
+          className={chip(prefs.ambience)}
+          title="Wind, the far armies, a soft tanpura and the conches. Off for calm."
+        >
+          Sound of the field
+        </button>
       </div>
       {prefs.sanskrit && voice.noVoice.has('sa') && (
         <p className="text-[11px] text-white/55">

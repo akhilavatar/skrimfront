@@ -146,6 +146,9 @@ function figure(root: THREE.Object3D, clips: THREE.AnimationClip[], prefix: stri
     }
   });
   head = boneOf(root, 'head') as THREE.Bone | null;
+  // Extra turns of the head (a glance) are added each frame on top of the pose, so the head starts
+  // each frame from its resting turn (the pose may not move it at all).
+  const headRest = head ? (head as THREE.Bone).quaternion.clone() : null;
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();
   for (const c of clips) {
@@ -174,7 +177,7 @@ function figure(root: THREE.Object3D, clips: THREE.AnimationClip[], prefix: stri
         if (i !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[i] = value;
       }
     },
-    update(dt) { mixer.update(dt); },
+    update(dt) { if (head && headRest) (head as THREE.Bone).quaternion.copy(headRest); mixer.update(dt); },
   };
 }
 

@@ -1,7 +1,7 @@
 /**
  * Sanatana Dharma round 4, made realistic in Speaking Krishna round 2: the
  * 3D Kurukshetra scene above the verses. Drag to look around; it turns
- * slowly by itself until touched (not at all when the phone asks for less
+ * by itself along a shot list (round 4) until touched (cuts instead of glides when the phone asks for less
  * motion). Loaded only when opened.
  *
  * Best phones and laptops get soft shadows, sun rays, bloom and the film
@@ -18,6 +18,8 @@ import { createChariotScene, type ChariotScene, type SceneTier } from '../../lib
 import { createKuruPost, type KuruPost } from '../../lib/dharma/kuru/post';
 import { loadGitaCast } from '../../lib/dharma/kuru/loader';
 import { placeCast } from '../../lib/dharma/kuru/cast';
+import { shotFor, shotKind, type ShotKind } from '../../lib/dharma/kuru/shots';
+import { onSpeaking } from '../../lib/dharma/speakingBus';
 import { reducedMotion } from '../../lib/threeD';
 import type { GitaSpeaker } from '../../lib/dharma/gita/types';
 
@@ -39,6 +41,8 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const model = useRef<ChariotScene | null>(null);
+  const moment = useRef({ speaker, chapter, verse });
+  moment.current = { speaker, chapter, verse };
   const fail = useRef(onFail);
   fail.current = onFail;
   /** Loading the figures: null before, 0..1 while, 'done' or 'off' (stand-ins stay). */
@@ -80,7 +84,14 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
     let yaw = 0.9;
     let pitch = 0.18;
     const dist = 9.5;
-    let touched = calm;
+    // Round 4: the camera follows a shot list until you drag; 15 seconds after your last drag it goes back.
+    let lastTouch = -1e9;
+    let shot: ShotKind | null = null;
+    let shotStart = 0;
+    const kHead = new THREE.Vector3();
+    const aHead = new THREE.Vector3();
+    const camLook = new THREE.Vector3(0, 2.2, 1.2);
+    const off = onSpeaking((now) => world.setVoice(now));
     const size = () => {
       const w = Math.max(1, el.clientWidth);
       const h = Math.max(1, el.clientHeight);
@@ -104,12 +115,22 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
       yaw -= (e.clientX - drag.x) * 0.008;
       pitch = Math.max(0.04, Math.min(0.9, pitch + (e.clientY - drag.y) * 0.004));
       drag = { x: e.clientX, y: e.clientY };
-      touched = true;
+      touch();
     };
     const up = () => { drag = null; };
+    const touch = () => {
+      if (performance.now() - lastTouch > 15000) {
+        // Start the free view from where the film camera is.
+        const d = cam.position.clone().sub(world.look);
+        yaw = Math.atan2(d.x, d.z);
+        pitch = Math.max(0.04, Math.min(0.9, Math.asin(Math.min(1, Math.max(-1, d.y / Math.max(0.01, d.length()))))));
+      }
+      lastTouch = performance.now();
+      shot = null;
+    };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') { yaw += 0.15; touched = true; }
-      else if (e.key === 'ArrowRight') { yaw -= 0.15; touched = true; }
+      if (e.key === 'ArrowLeft') { touch(); yaw += 0.15; }
+      else if (e.key === 'ArrowRight') { touch(); yaw -= 0.15; }
     };
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
@@ -129,11 +150,33 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
       drawn = ms;
       const dt = last ? Math.min(0.05, t - last) : 0;
       last = t;
-      if (!touched) yaw += dt * 0.05;
       world.tick(t, dt, calm);
-      const l = world.look;
-      cam.position.set(l.x + Math.sin(yaw) * Math.cos(pitch) * dist, l.y + Math.sin(pitch) * dist, l.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-      cam.lookAt(l);
+      const free = performance.now() - lastTouch < 15000;
+      if (free) {
+        const l = world.look;
+        cam.position.set(l.x + Math.sin(yaw) * Math.cos(pitch) * dist, l.y + Math.sin(pitch) * dist, l.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+        camLook.copy(l);
+        cam.lookAt(camLook);
+        post.setFocus(0, 0);
+      } else {
+        const m = moment.current;
+        const kind = shotKind(m.speaker, m.chapter, m.verse);
+        const cut = kind !== shot;
+        if (cut) { shot = kind; shotStart = t; }
+        world.heads(kHead, aHead);
+        const s = shotFor(kind, t - shotStart, kHead, aHead, el.clientWidth < el.clientHeight);
+        // Glide between shots; cut straight away when the phone asks for less motion.
+        const k = cut && (calm || dt === 0) ? 1 : Math.min(1, dt * (cut ? 0.8 : 1.6));
+        cam.position.lerp(s.pos, calm ? 1 : k);
+        camLook.lerp(s.look, calm ? 1 : k);
+        cam.fov += (s.fov - cam.fov) * (calm ? 1 : k);
+        cam.updateProjectionMatrix();
+        cam.lookAt(camLook);
+        post.setFocus(cam.position.distanceTo(s.look), s.blur);
+      }
+      world.setViewer(cam.position);
+      // The universal form: the light pours stronger through the dust.
+      post.setRays(moment.current.chapter === 11 ? 1 : 0.7);
       post.render(t);
       if (speed.frame(performance.now())) {
         rememberSlow(GAME, tier);
@@ -153,6 +196,7 @@ export default function GitaChariot3D({ speaker, chapter, verse, label, onFail }
     frame = requestAnimationFrame(loop);
     return () => {
       alive = false;
+      off();
       cancelAnimationFrame(frame);
       ro.disconnect();
       io?.disconnect();
