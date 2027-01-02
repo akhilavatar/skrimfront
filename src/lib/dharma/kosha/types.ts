@@ -59,7 +59,7 @@ export interface KoshaEntry {
   period?: string;
   place?: Place;
   /** Links into the rest of the World and app. */
-  links?: { story?: string; gita?: string; jyotish?: boolean };
+  links?: { story?: string; gita?: string; jyotish?: boolean; yuga?: 'satya' | 'treta' | 'dvapara' | 'kali' };
   /** Short list items (the 12 Jyotirlingas, the six Vedangas...). */
   list?: { name: string; note?: string; id?: string }[];
 }

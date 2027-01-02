@@ -41,6 +41,7 @@ export function viewFromAt(at: string | undefined): View {
     const [c, v] = ref.split('.').map(Number);
     if (c >= 1 && c <= 18) return { kind: 'gitaChapter', chapter: c, verse: v || undefined };
   }
+  if (kind === 'yuga' && STORIES[ref as YugaId]) return { kind: 'yuga', yuga: ref as YugaId };
   if (kind === 'story') {
     const [yuga, id] = ref.split('.');
     const list = STORIES[yuga as YugaId];

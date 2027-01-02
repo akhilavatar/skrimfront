@@ -791,6 +791,7 @@ export default function WorldDetailScreen() {
               onStory: (ref) => yatraFromKosha(`story:${ref}`),
               onGita: (ref) => yatraFromKosha(`gita:${ref}`),
               onJyotish: () => navigate("/jyotish"),
+              onYuga: (yuga) => yatraFromKosha(`yuga:${yuga}`),
             }}
           />
         </React.Suspense>

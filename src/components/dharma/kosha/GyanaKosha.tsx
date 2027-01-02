@@ -17,6 +17,12 @@ import type { KoshaEntry } from '../../../lib/dharma/kosha/types';
 import { toScript } from '../../../lib/dharma/script';
 import { useSanskritScript } from '../../../lib/dharma/i18n';
 import { KoshaExtras, type KoshaExtrasProps } from './KoshaExtras';
+import { KoshaTimeScale } from './KoshaTimeScale';
+
+/** Entries that show a picture or tool of their own above the text. */
+const SPECIAL: Record<string, (p: { links: KoshaLinks }) => React.ReactElement> = {
+  'time.scale': ({ links }) => <KoshaTimeScale onYuga={links.onYuga} />,
+};
 
 type View = { kind: 'home' } | { kind: 'volume'; n: number } | { kind: 'entry'; id: string };
 
@@ -27,6 +33,8 @@ export interface KoshaLinks {
   onGita?: (ref: string) => void;
   /** Opens Jyotish Mitra. */
   onJyotish?: () => void;
+  /** Opens one yuga on the Yuga Yatra map ("kali"). */
+  onYuga?: (yuga: string) => void;
 }
 
 /** A map search for a place (the phone's maps app or the web). */
@@ -73,6 +81,7 @@ export function EntryPage({ e, onOpen, links, extras }: { e: KoshaEntry; onOpen:
         {e.period && <p className="mt-1 text-xs text-white/60">When: {e.period}</p>}
       </div>
       {extras && <KoshaExtras {...extras} entry={e} />}
+      {SPECIAL[e.id]?.({ links })}
       {(e.body ?? []).length > 0 && (
         <div className="flex flex-col gap-3 text-[15px] leading-relaxed text-white/90">
           {e.body!.map((p, i) => <p key={i}>{p}</p>)}
@@ -117,8 +126,9 @@ export function EntryPage({ e, onOpen, links, extras }: { e: KoshaEntry; onOpen:
           </a>
         </section>
       )}
-      {(e.links?.story || e.links?.gita || e.links?.jyotish) && (
+      {(e.links?.story || e.links?.gita || e.links?.jyotish || e.links?.yuga) && (
         <div className="flex flex-wrap gap-2">
+          {e.links?.yuga && links.onYuga && <button type="button" onClick={() => links.onYuga!(e.links!.yuga!)} className="min-h-9 px-3 rounded-full bg-amber-300 text-black text-xs font-bold">Open in the Yuga Yatra</button>}
           {e.links?.story && links.onStory && <button type="button" onClick={() => links.onStory!(e.links!.story!)} className="min-h-9 px-3 rounded-full bg-amber-300 text-black text-xs font-bold flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" /> Read the story</button>}
           {e.links?.gita && links.onGita && <button type="button" onClick={() => links.onGita!(e.links!.gita!)} className="min-h-9 px-3 rounded-full bg-amber-300 text-black text-xs font-bold">Open in the Gita</button>}
           {e.links?.jyotish && links.onJyotish && <button type="button" onClick={links.onJyotish} className="min-h-9 px-3 rounded-full border border-white/20 text-xs">See it in Jyotish Mitra</button>}
