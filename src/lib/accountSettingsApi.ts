@@ -25,6 +25,8 @@ export interface AccountPrefs {
   bedtime?: { enabled: boolean; start: string; end: string };
   setupChecklistDismissed?: boolean;
   festivalHintsSeen?: string[];
+  /** Sidebar NEW badges already seen (see src/lib/newBadges.ts). */
+  newBadgesSeen?: string[];
 }
 
 export interface AccountSettings {

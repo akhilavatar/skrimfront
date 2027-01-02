@@ -124,6 +124,7 @@ import { IncomingGroupCallBanner } from "./components/IncomingGroupCallBanner";
 import { ScreenTimerGuard } from "./components/ScreenTimerGuard";
 import { installSkrimToastListener } from "./lib/flashToast";
 import { installKeyboardActivate } from "./lib/keyboardActivate";
+import { markNewBadgeVisited } from "./lib/newBadges";
 
 // Screens load only when first opened (keeps the first download small on
 // mobile data). The home feed and sign-in stay in the main bundle.
@@ -289,6 +290,11 @@ function AppContent() {
   const currentUser = useCurrentUser();
   const { stats: realStats } = useUserStats();
   const location = useLocation();
+
+  // Sidebar NEW badges: opening a section (any way in) hides its NEW for good.
+  React.useEffect(() => {
+    if (currentUser?.id) markNewBadgeVisited(location.pathname, currentUser.id);
+  }, [currentUser?.id, location.pathname]);
 
   // Connect to the real-time calling signaling server once we know who's
   // logged in, so incoming audio/video calls can ring this device.
