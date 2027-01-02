@@ -27,6 +27,7 @@ import {
   type TimeAccuracy,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const REL: Record<string, string> = { great_friend: 'Great friend', friend: 'Friend', neutral: 'Neutral', enemy: 'Enemy', great_enemy: 'Great enemy' };
@@ -106,6 +107,7 @@ export default function JyotishSectionsScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.sections', 'More tables')}</h1>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-2">
         {state === 'loading' && <p className="text-sm text-white/50">Working it out…</p>}

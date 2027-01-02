@@ -10,6 +10,7 @@ import { ChevronLeft, Link2 } from 'lucide-react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { getNadi, getTexts, RASHI_NAMES, type ExplainText, type NadiLink, type NadiReading, type TimeAccuracy } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const LINK: Record<NadiLink, string> = { together: 'together', trine: 'in trine', opposite: 'opposite', front: 'one sign ahead', behind: 'one sign behind' };
@@ -46,6 +47,7 @@ export default function JyotishNadiScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.nadi', 'Nadi-style reading')}</h1>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         <p className="text-xs text-amber-200/90 rounded-2xl bg-amber-500/10 border border-amber-400/20 p-3">

@@ -27,6 +27,7 @@ import {
   type PanchangPlace,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const WHY: Record<string, string> = { lagna_lord: 'Lord of your Lagna', fifth_lord: 'Lord of your 5th house', ninth_lord: 'Lord of your 9th house (fortune)', moon_sign_lord: 'Lord of your Moon sign', mahadasha_lord: 'Your running Mahadasha' };
@@ -86,6 +87,7 @@ export default function JyotishExtrasScreen() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h1 className="flex-1 text-lg font-bold">{ui('ui.screen.extras', 'Lucky things and more')}</h1>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         {state === 'loading' && <p className="text-sm text-white/50">Working it out…</p>}

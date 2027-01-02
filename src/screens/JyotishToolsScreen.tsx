@@ -29,6 +29,7 @@ import {
   type SbcCell,
 } from '../lib/jyotishApi';
 import { useJyotishUi } from '../hooks/useJyotishUi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const LEAN: Record<Lean, { label: string; className: string }> = {
@@ -66,6 +67,7 @@ export default function JyotishToolsScreen() {
             </button>
           ))}
         </div>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         {tab === 'chakras' && <ChakrasTab id={id} />}

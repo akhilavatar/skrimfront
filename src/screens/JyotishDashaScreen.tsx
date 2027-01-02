@@ -22,6 +22,7 @@ import { useJyotishUi } from '../hooks/useJyotishUi';
 import { TajakaYearView } from '../components/jyotish/TajakaYear';
 import { TransitMotion } from '../components/jyotish/TransitMotion';
 import { DashaPath3D } from '../components/jyotish/DashaPath3D';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 type Tab = 'dasha' | 'transits' | 'varshaphal';
 const GRAHA_LABEL: Record<string, string> = {
@@ -60,6 +61,7 @@ export default function JyotishDashaScreen() {
             </button>
           ))}
         </div>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         {tab === 'dasha' && <DashaTab id={id} say={say} />}

@@ -28,6 +28,7 @@ import {
 import { useJyotishLang, useJyotishUi } from '../hooks/useJyotishUi';
 import { useProfiles } from '../hooks/useSelfProfile';
 import { pairMatch, type PairKind, type PairMatch } from '../lib/jyotishApi';
+import { ProfileSwitcher } from '../components/jyotish/ProfileSwitcher';
 
 const G: Record<string, string> = { sun: 'Sun', moon: 'Moon', mars: 'Mars', mercury: 'Mercury', jupiter: 'Jupiter', venus: 'Venus', saturn: 'Saturn', rahu: 'Rahu', ketu: 'Ketu' };
 const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -118,8 +119,8 @@ export default function JyotishAskScreen() {
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="text-lg font-bold truncate">{ui('ui.screen.ask', 'Ask Jyotish Mitra')}</h1>
-          {name && <p className="text-xs text-white/50 truncate">{name}</p>}
         </div>
+        <ProfileSwitcher />
       </header>
       <div className="p-4 flex flex-col gap-4">
         {state === 'loading' && <p className="text-sm text-white/50">{ui('ui.ask.loading', 'Loading the questions…')}</p>}
