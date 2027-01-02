@@ -327,3 +327,8 @@ docker compose -f docker-compose.local.yml up --build
   horse, conches; all synthesised with Web Audio, no files; dips while a verse is read; `ambience` in voice prefs,
   "Sound of the field" chip). `GitaChariot3D.tsx` follows the shot list until dragged, back after 15 s; cuts instead
   of glides with reduced motion. Halo is a camera-facing sprite that grows into the ch 11 radiance.
+- Speaking Krishna round 5 (keepsakes): `lib/dharma/mine.ts` (server `/dharma/mine`, `/dharma/verses/:c/:v`,
+  `/dharma/reflections/:c`; cached in `skrim_gita_mine`; listening place `skrim_gita_listen`), `lib/dharma/verseCard.ts`
+  (4:5 verse picture drawn on a canvas, share sheet or download; no deity image). Gita list: "Listen to a chapter /
+  Carry on listening", My verses chips, your line under each chapter. Reader: Keep in My verses, Verse picture,
+  your private line on the last verse, `listen` starts chapter play on open. Satsang play is not built yet.

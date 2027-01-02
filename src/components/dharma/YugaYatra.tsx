@@ -31,7 +31,7 @@ type View =
   | { kind: 'yuga'; yuga: YugaId }
   | { kind: 'story'; yuga: YugaId; index: number }
   | { kind: 'gita' }
-  | { kind: 'gitaChapter'; chapter: number; verse?: number };
+  | { kind: 'gitaChapter'; chapter: number; verse?: number; listen?: boolean };
 
 export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
   worldName?: string;
@@ -191,12 +191,13 @@ export function YugaYatra({ onClose, worldId, joined, onOpenVoice }: {
           );
         })()}
 
-        {view.kind === 'gita' && <GitaChapterList done={done} onOpen={(n) => setView({ kind: 'gitaChapter', chapter: n })} />}
+        {view.kind === 'gita' && <GitaChapterList done={done} onOpen={(n, verse, listen) => setView({ kind: 'gitaChapter', chapter: n, verse, listen })} />}
 
         {view.kind === 'gitaChapter' && (
           <GitaChapterReader
             chapter={view.chapter}
             startVerse={view.verse}
+            listen={view.listen}
             done={done}
             onFinish={finish}
             onChapter={(n) => setView({ kind: 'gitaChapter', chapter: n })}
