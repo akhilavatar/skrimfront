@@ -11,10 +11,11 @@ import { verseCardText } from '../../lib/dharma/daily';
 import { GITA_CHAPTERS, GITA_TOTAL_VERSES, gitaItemId } from '../../lib/dharma/gita/chapters';
 import { loadGitaChapter } from '../../lib/dharma/gita';
 import { SPEAKER_NAME, type GitaVerse } from '../../lib/dharma/gita/types';
-import { toIast, toScript, SCRIPTS, type SanskritScript } from '../../lib/dharma/script';
+import { toScript, SCRIPTS, type SanskritScript } from '../../lib/dharma/script';
 import { useDharmaT, useSanskritScript } from '../../lib/dharma/i18n';
 import { can3D, prefers3D, setPrefers3D } from '../../lib/threeD';
 import { GitaChariot25D } from './GitaChariot25D';
+import { useVerseVoice, VoiceBar, KaraokeSanskrit, KaraokeIast, KaraokeMeaning, SceneCaption } from './VerseVoice';
 
 const GitaChariot3D = React.lazy(() => import('./GitaChariot3D'));
 export const GITA_3D_KEY = 'skrim_gita_3d';
@@ -101,6 +102,14 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
   };
   const last = !!verses && i === verses.length - 1;
 
+  // Speaking Krishna round 1: in chapter mode a finished verse counts as read and the next one plays.
+  const voice = useVerseVoice(v, chapter, () => {
+    if (!verses || !v) return false;
+    onFinish([gitaItemId(chapter, v.n)]);
+    if (i + 1 < verses.length) { setI(i + 1); return true; }
+    return false;
+  });
+
   return (
     <div className="flex flex-col gap-4">
       <div className="relative w-full rounded-3xl overflow-hidden border border-white/10 bg-[#1b1538]" style={{ aspectRatio: '16 / 10' }}>
@@ -111,6 +120,7 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
         ) : (
           <GitaChariot25D speaker={v?.sp ?? 'D'} chapter={chapter} verse={v?.n ?? 1} label={sceneLabel} />
         )}
+        {v && <SceneCaption verse={v} script={script} highlight={voice.highlight} />}
         {canDo3D && !failed3D && (
           <button
             type="button"
@@ -128,6 +138,7 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
         <p className="text-sm text-white/70" lang="sa">{toScript(meta.sanskrit, script)}</p>
       </div>
       <ScriptPicker value={script} onChange={setScript} label={t('script')} />
+      {verses && <VoiceBar voice={voice} />}
 
       {error && <p className="text-sm text-amber-300" role="alert">{error}</p>}
       {!verses && !error && <p className="text-sm text-white/60" role="status">Opening the chapter…</p>}
@@ -142,15 +153,11 @@ export function GitaChapterReader({ chapter, startVerse = 1, done, onFinish, onC
               {chapter}.{v.n} {done.has(gitaItemId(chapter, v.n)) && <Check className="inline w-3.5 h-3.5 text-amber-300" aria-label="Read" />}
             </p>
           </div>
-          <div lang="sa" className={`leading-relaxed font-semibold text-amber-50 ${script === 'latn' ? 'text-base' : 'text-lg'}`}>
-            {v.sa.map((line, k) => <p key={k}>{toScript(line, script)} {k === v.sa.length - 1 ? '॥' : '।'}</p>)}
-          </div>
+          <KaraokeSanskrit verse={v} script={script} highlight={voice.highlight} className={`leading-relaxed font-semibold text-amber-50 ${script === 'latn' ? 'text-base' : 'text-lg'}`} />
           {script !== 'latn' && (
-            <div className="text-sm italic text-white/65 leading-relaxed" lang="sa-Latn">
-              {v.sa.map((line, k) => <p key={k}>{toIast(line)}</p>)}
-            </div>
+            <KaraokeIast verse={v} highlight={voice.highlight} className="text-sm italic text-white/65 leading-relaxed" />
           )}
-          <p className="text-[15px] leading-relaxed text-white/90">{v.en}</p>
+          <KaraokeMeaning text={v.en} highlight={voice.highlight} className="text-[15px] leading-relaxed text-white/90" />
           {onShare && (() => {
             const key = `${chapter}.${v.n}`;
             const st = shared[key];
